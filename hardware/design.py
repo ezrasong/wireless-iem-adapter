@@ -1,0 +1,118 @@
+"""A2 design database. mm, top view, origin upper left. '-' means deliberately open."""
+from pathlib import Path
+import uuid, csv, json
+def uid(s):return str(uuid.uuid5(uuid.NAMESPACE_URL,'wireless-iem/A2/'+s))
+def parts(rx):
+    items=[]
+    def add(r,v,x,y,lib,conn,names='',angle=0,code=''):
+        pins=conn if isinstance(conn,dict) else dict(zip(map(str,range(1,100)),conn.split()))
+        labels=dict(zip(pins,names.split())) if names else {n:n for n in pins}
+        assert len(labels)==len(pins),r
+        items.append(dict(ref=r,value=v,x=x,y=y,fp=lib,nets=pins,labels=labels,angle=angle,code=code,id=uid(r+str(rx))))
+    def rc(r,v,x,y,n1,n2='GND',angle=0,big=False):
+        size='0805_2012Metric' if big else '0603_1608Metric'
+        lib=('Resistor' if r[0]=='R' else 'Capacitor')+'_SMD:'+r[0]+'_'+size
+        add(r,v,x,y,lib,n1+' '+n2,angle=angle)
+    def d(r,x,y,n,high=False,a=0):
+        add(r,'PESD12VL1BA' if high else 'PESD5V0S1BA',x,y,'Diode_SMD:D_SOD-323',n+' GND','K A',a,'C2827689' if high else 'C552564')
+    def ldo(r,x,y,vin,en,out):
+        add(r,'TPS7A2033PDBVR',x,y,'Package_TO_SOT_SMD:SOT-23-5',f'{vin} GND {en} - {out}','IN GND EN NC OUT')
+    def tp(i,x,y,n):
+        add('TP'+str(i),n,x,y,'TestPoint:TestPoint_Pad_D1.0mm',n)
+    # P1.11 and P1.12 are clock-capable. P1.14 ADC sense. RF end projects off board.
+    signals='GND KEY SD BCLK LRCLK XSMT SENSE AMP_EN AUDIO_EN - - LED GND V33 - - - - - RESET - - - - SWDIO SWCLK - -'
+    if not rx: signals='GND KEY SD BCLK LRCLK - - - - - - LED GND V33 - - - - - RESET - - - - SWDIO SWCLK - -'
+    add('U1','ME54BS01-nRF54L15',21,5.6,'A2:ME54BS01_DRAFT',signals,
+        'GND P1.09 P1.10 P1.11 P1.12 P1.13 P1.14 P1.06 P1.05 P1.02 P1.03 P1.04 GND VCC NC15 NC16 NC17 P2.06 P2.07 nRESET P2.09 P2.10 P0.00 P0.01 SWDIO SWDCLK P0.02 P0.03')
+    rc('C1','100n',10.4,15.1,'V33','GND',90)
+    rc('C2','4u7',8,15.9,'V33','GND',-90,True)
+    add('J1','USB4125-GF-A',11,46.6,'Connector_USB:USB_C_Receptacle_GCT_USB4125-xx-x_6P_TopMnt_Horizontal',
+        dict(A5='CC1',B5='CC2',A9='VBUS',B9='VBUS',A12='GND',B12='GND',SH='GND'),'CC1 CC2 VBUS VBUS GND GND SHELL')
+    rc('R1','5k1',10,40.45,'CC1','GND',90)
+    rc('R2','5k1',12,40.45,'CC2','GND',90)
+    d('D1',14.6,40.6,'VBUS',False,90)
+    d('D2',7.8,40.6,'CC1',False,90)
+    d('D3',5.4,40.6,'CC2',False,90)
+    add('J2','PJ-320D-4A',32,43.28,'A2:PJ320D_trim',
+        dict(T='LEFT',R1='RIGHT',R2='-',S='GND'),'TIP RING RING2 SLEEVE',90,'C95562')
+    d('D4',25.5,40,'LEFT',not rx,90)
+    d('D5',25.5,44.5,'RIGHT',not rx,90)
+    add('SW1','KMR221GLFS',5,9,'Button_Switch_SMD:SW_Push_1P1T_NO_CK_KMR2','KEY GND')
+    add('D6','Amber',5,13,'LED_SMD:LED_0603_1608Metric','GND LIGHT','K A')
+    rc('R3','10k',5,15,'LED','LIGHT')
+    for i,n in enumerate('V33 SWDIO SWCLK RESET GND'.split()):tp(i+1,35,3+i*2,n)
+    for i,n in enumerate(('BCLK LRCLK SD VBUS '+('BAT SYS VA NEG' if rx else 'MCLK VREF')).split()):tp(i+6,*([(7.3,3.5),(7.3,5.5),(7.3,1.5),(17.8,42),(1.2,26),(18,38.6),(10.1,21.9),(26.55,32.1)] if rx else [(7.3,3.5),(7.3,5.5),(7.3,1.5),(17.8,42),(28.9,24.2),(30.5,34.5)])[i],n)
+    vin='SYS' if rx else 'VBUS'
+    ldo('U2',5,20,vin,vin,'V33')
+    rc('C3','2u2',2,20,vin,'GND',-90)
+    rc('C4','2u2',8,20,'V33','GND',-90)
+    if not rx:
+        add('U3','PCM1808PWR',22,29,'Package_SO:TSSOP-14_4.4x5mm_P0.65mm',
+            'VREF GND VBUS V33 GND MCLK LRCLK BCLK SD V33 V33 GND AL AR',
+            'VREF AGND VCC VDD DGND SCKI LRCK BCK DOUT MD0 MD1 FMT VINL VINR',180,'C55513')
+        add('Y1','ASE-12.288MHZ-LC-T',36,32.9,'A2:ASE3225','V33 GND XO V33','OE GND OUT VDD')
+        rc('R4','33',35.75,29.8,'MCLK','XO')
+        rc('C5','100n',32.7,32.65,'V33','GND',-90)
+        for i,(x,y,v,n) in enumerate([(28,31,'100n','VREF'),(30,31,'10u','VREF'),(28,27,'100n','VBUS'),(31,27,'4u7','VBUS'),(24,24,'100n','V33'),(21,24,'4u7','V33')]):
+            rc('C'+str(6+i),v,x,y,n,'GND',90,v!='100n')
+        for i,(ch,n,x) in enumerate([('L','LEFT',16.8),('R','RIGHT',21)]):
+            rc('R'+str(5+i),'6k81',x,38,n,'IN'+ch,90)
+            rc('R'+str(7+i),'1k20',x+2.2,37,'IN'+ch,'GND',90)
+            rc('C'+str(12+i),'4u7',x,34,'IN'+ch,'A'+ch,90,True)
+            rc('C'+str(14+i),'680p',14+i*2.2,30,'A'+ch,'GND',90)
+    else:
+        add('U3','PCM5102APWR',20,25,'Package_SO:TSSOP-20_4.4x6.5mm_P0.65mm',
+            'VA CP GND CM VN DL DR VA GND GND VA GND BCLK SD LRCLK GND XSMT LDOO GND VA',
+            'CPVDD CAPP CPGND CAPM VNEG OUTL OUTR AVDD AGND DEMP FLT SCK BCK DIN LRCK FMT XSMT LDOO DGND DVDD',180,'C107671')
+        for i,(x,y,v,n,a) in enumerate([(25,29.15,'100n','VA',0),(27.6,26.5,'2u2','VN',90),(25.5,23.3,'100n','VA',0),(16,29.55,'100n','VA',0),(14.4,26.2,'100n','LDOO',90),(20,29.75,'10u','VA',0)]):
+            rc('C'+str(5+i),v,x,y,n,'GND',-a if n=='LDOO' else a,v=='10u')
+        rc('C27','10u',12.25,24.4,'LDOO','GND',90,True)
+        rc('C28','10u',28.1,22.95,'VA','GND',90,True)
+        rc('C29','10u',23.4,30.9,'VA','GND',0,True)
+        rc('C11','2u2',25.45,26.5,'CP','CM',90)
+        rc('R4','47k',14,23,'XSMT','GND',90)
+        add('U4','OPA1622IDRCR',32,32,'A2:DRC0010J',
+            'PL VA GND NEG PR BR BR AMP_EN BL BL NEG','IN+A V+ GND V- IN+B IN-B OUTB EN OUTA IN-A EP',0,'C2876559')
+        rc('R5','47k',36,32,'AMP_EN','GND',90)
+        for i,(ch,n,x) in enumerate([('L','LEFT',30.5),('R','RIGHT',34.5)]):
+            rc('R'+str(6+i),'470',x,22.6,'D'+ch,'F'+ch,90)
+            rc('C'+str(12+i),'2n2',x+1.7,22.65,'F'+ch,'GND',90)
+            rc('R'+str(8+i),'10k0',x+.4,25.35,'F'+ch,'P'+ch,180)
+            rc('R'+str(10+i),'330',x,27.75,'P'+ch,'GND',90)
+            rc('R'+str(12+i),'0R22',x,35.05,'B'+ch,n, -90)
+        for i,ch in enumerate('LR'):
+            rc('R'+str(20+i),'10R',37.9,31+3.8*i,'B'+ch,'Z'+ch,-90)
+            rc('C'+str(25+i),'100n',39.7,31+3.8*i,'Z'+ch,'GND',90)
+        rc('C14','100n',28,30,'VA')
+        rc('C15','100n',28,34,'NEG')
+        add('U5','LM2776DBVR',21,34,'Package_TO_SOT_SMD:SOT-23-6','NEG GND VA VA FLYP FLYM','OUT GND IN EN C+ C-',0,'C69527')
+        rc('C16','1u',24.2,33.9,'FLYM','FLYP',-90)
+        rc('C17','4u7',17.6,33,'NEG','GND',-90,True)
+        rc('C18','2u2',21,36.8,'VA')
+        ldo('U6',11.5,28,'SYS','AUDIO_EN','VA')
+        rc('C19','4u7',8.3,28,'SYS','GND',-90,True)
+        rc('C20','4u7',14.8,31.4,'VA','GND',0,True)
+        rc('R14','100k',8.5,24,'AUDIO_EN')
+        add('U7','BQ24074RGTR',10,35,'A2:RGT16_DRAFT',
+            'TS BAT BAT GND GND GND - GND - SYS SYS ILIM VBUS TMR - ISET GND',
+            'TS BAT BAT nCE EN2 EN1 nPG VSS nCHG OUT OUT ILIM IN TMR ITERM ISET EP',0,'C54313')
+        rc('R15','4k42',7,31.8,'ISET')
+        rc('R16','4k02',13.8,34,'ILIM','GND',90)
+        rc('R17','68k',10.5,31.8,'TMR')
+        rc('C21','2u2',13.8,37.3,'VBUS')
+        rc('C22','10u',9.8,37.85,'SYS','GND',0,True)
+        rc('C23','10u',5.7,35,'BAT','GND',90,True)
+        add('J3','GH inline pigtail',4,24,'Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical',
+            'BAT TS GND','PACK+ NTC RETURN')
+        rc('R18','1M',4,32,'BAT','SENSE')
+        rc('R19','1M',3,35,'SENSE','GND',90)
+        rc('C24','10n',2,38,'SENSE')
+    return items
+if __name__=='__main__':
+    with open('BOM.csv','w',newline='') as out:
+        w=csv.writer(out);w.writerow(['board','ref','value_or_MPN','footprint','LCSC_lead','x_mm','y_mm','deg','status'])
+        for b in ['receiver','transmitter']:
+            for p in parts(b=='receiver'):
+                w.writerow([b,*[p[k] for k in 'ref value fp code x y angle'.split()],'HOLD'])
+        for v in ['1S protected pouch + NTC','GH 3-wire harness','PA12 shell set','Clip and fasteners','LED guide and button','3.5mm TRS patch']:
+            w.writerow(['system','',v,'','','','','','TBD'])
