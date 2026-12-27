@@ -8,16 +8,40 @@
 #define I NRF_I2S20_S
 #define R NRF_RADIO_S
 #define P NRF_P1_S
+#define T NRF_TIMER20_S
+// Independent hardware captures in shared 16 MHz time; PPIB bridges radio and peripheral domains.
+void configure_timing(bool desktop){
+    T->MODE=TIMER_MODE_MODE_Timer;T->BITMODE=TIMER_BITMODE_BITMODE_32Bit;
+    T->PRESCALER=0;T->TASKS_CLEAR=1;
+    if(desktop){
+        I->PUBLISH_RXPTRUPD=I2S_PUBLISH_RXPTRUPD_EN_Msk|1;
+        T->PUBLISH_COMPARE[2]=TIMER_PUBLISH_COMPARE_EN_Msk;
+        NRF_PPIB21_S->SUBSCRIBE_SEND[0]=PPIB_SUBSCRIBE_SEND_EN_Msk;
+        NRF_PPIB11_S->PUBLISH_RECEIVE[0]=PPIB_PUBLISH_RECEIVE_EN_Msk;
+    }else{
+        I->PUBLISH_TXPTRUPD=I2S_PUBLISH_TXPTRUPD_EN_Msk|1;
+        R->PUBLISH_END=RADIO_PUBLISH_END_EN_Msk;
+        NRF_PPIB11_S->SUBSCRIBE_SEND[0]=PPIB_SUBSCRIBE_SEND_EN_Msk;
+        NRF_PPIB21_S->PUBLISH_RECEIVE[0]=PPIB_PUBLISH_RECEIVE_EN_Msk;
+        T->SUBSCRIBE_CAPTURE[0]=TIMER_SUBSCRIBE_CAPTURE_EN_Msk;
+    }
+    T->SUBSCRIBE_CAPTURE[1]=TIMER_SUBSCRIBE_CAPTURE_EN_Msk|1;
+    NRF_DPPIC10_S->CHENSET=1;NRF_DPPIC20_S->CHENSET=3;
+    T->TASKS_START=1;
+}
 static void drive(unsigned pin,bool high){
     if(high)P->OUTSET=1u<<pin;else P->OUTCLR=1u<<pin;
     P->DIRSET=1u<<pin;
 }
 void apply_rx(const Receiver *s,unsigned pwm_phase){
+    P->PIN_CNF[3]=0;
+    if(!s->arm)drive(2,false);
     if(!s->amp)drive(6,false);
     if(!s->unmute)drive(13,false);
     drive(5,s->power);
     if(s->unmute&&s->power)drive(13,true);
     if(s->amp&&s->unmute&&s->power)drive(6,true);
+    if(s->arm&&s->amp&&s->unmute&&s->power)drive(2,true);
     drive(4,pwm_phase<s->led);
 }
 void configure_i2s(bool desktop){
@@ -58,6 +82,14 @@ bool arm_slot(bool desktop,uint8_t *buf,uint16_t seq,uint32_t id){
     R->FREQUENCY=channel;R->DATAWHITE=(R->DATAWHITE&~RADIO_DATAWHITE_IV_Msk)|(((channel&63u)|64u)<<RADIO_DATAWHITE_IV_Pos);
     R->PACKETPTR=(uint32_t)buf;
     R->EVENTS_END=0;R->EVENTS_DISABLED=0;
-    if(desktop)R->TASKS_TXEN=1;else R->TASKS_RXEN=1;
+    if(desktop){
+        // Reject stale DMA work. Enable only after preparing the complete transfer.
+        uint32_t deadline=T->CC[1]+18u*16;
+        T->CC[2]=deadline;T->EVENTS_COMPARE[2]=0;
+        T->TASKS_CAPTURE[3]=1;
+        int32_t left=(int32_t)(deadline-T->CC[3]);
+        if(left<48||left>18*16)return false;
+        R->SUBSCRIBE_TXEN=RADIO_SUBSCRIBE_TXEN_EN_Msk;
+    }else R->TASKS_RXEN=1;
     return true;
 }

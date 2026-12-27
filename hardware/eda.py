@@ -2,7 +2,7 @@
 import pcbnew as k,os,sys,math,subprocess
 from design import *
 lib=Path(os.environ.get('KICAD10_FOOTPRINT_DIR',Path(sys.executable).parents[1]/'share/kicad/footprints'))
-local=Path('hardware/libraries/A2.pretty');local.mkdir(exist_ok=True)
+local=Path('hardware/libraries/A3.pretty');local.mkdir(exist_ok=True)
 # KiCad library jack extends past the edge. Keep the body silk on-board.
 import re
 jack=next((lib/'Connector_Audio.pretty').glob('Jack_3.5mm_Korean*')).read_text(encoding='utf8')
@@ -16,17 +16,32 @@ def custom(v,pads,w,h):
     body=f'(footprint "{v}" (version 20241229) (generator "pcbnew") (layer "F.Cu") (attr smd)\n'
     body+=f'(fp_rect (start {-w/2} {-h/2})(end {w/2} {h/2})(stroke(width 0.1)(type default))(fill none)(layer "F.Fab"))\n'
     for i,(x,y,a,b) in enumerate(pads,1):
-        body+=f'(pad "{i}" smd rect (at {x} {y})(size {a} {b})(layers "F.Cu" "F.Mask" "F.Paste"))\n'
+        ep = v in ('DRC0010J','RGT0016B') and i==len(pads)
+        paste='' if ep else ' "F.Paste"'
+        body+=f'(pad "{i}" smd rect (at {x} {y})(size {a} {b})(layers "F.Cu" "F.Mask"{paste}))\n'
+    apertures={'RGT0016B':[(0,1.47,1.47)],'DRC0010J':[(-.63,1.5,1.06),(.63,1.5,1.06)]}
+    for y,a,b in apertures.get(v,[]):
+        body+=f'(pad "" smd rect(at 0 {y})(size {a} {b})(layers "F.Paste"))\n'
+    # Clearance rectangle includes solder lands. Stock lands carry their own courtyards.
+    cx=max(w/2,max(abs(px)+a/2 for px,py,a,b in pads))+.10
+    cy=max(h/2,max(abs(py)+b/2 for px,py,a,b in pads))+.10
+    body+=f'(fp_rect(start {-cx:.3f} {-cy:.3f})(end {cx:.3f} {cy:.3f})(stroke(width .05)(type default))(fill none)(layer "F.CrtYd"))'
     x,y,*_=pads[0]
-    body+=f'(fp_circle(center {x-1.55 if w>10 else x-.9} {y-.4})(end {x-1.4 if w>10 else x-.75} {y-.4})(stroke(width .12)(type default))(fill solid)(layer "F.SilkS"))'
+    if v in ('ME54BS01_DRAFT','RGT0016B','DRC0010J'):
+        body+=f'(fp_circle(center {x-1.55 if w>10 else x-.9} {y-.4})(end {x-1.4 if w>10 else x-.75} {y-.4})(stroke(width .12)(type default))(fill solid)(layer "F.SilkS"))'
+    else:
+        body+=f'(fp_circle(center {x*.47} {y*.8})(end {x*.47+.12} {y*.8})(stroke(width .12)(type default))(fill solid)(layer "F.Fab"))'
     body+=f'(model "${{KIPRJMOD}}/../libraries/{v}.step"(offset(xyz 0 0 0))(scale(xyz 1 1 1))(rotate(xyz 0 0 0)))'
     (local/(v+'.kicad_mod')).write_text(body+')')
 custom('ME54BS01_DRAFT',[(s*8.7,10.29-1.1*j,2.2,.75) for s in [-1,1] for j in (range(13,-1,-1) if s<0 else range(14))],17.4,23.2)
-custom('RGT16_DRAFT',[(-1.4,j*.5-.75,.6,.24) for j in range(4)]+[(j*.5-.75,1.4,.24,.6) for j in range(4)]+[(1.4,.75-j*.5,.6,.24) for j in range(4)]+[(.75-j*.5,-1.4,.24,.6) for j in range(4)]+[(0,0,1.68,1.68)],3,3)
+custom('RGT0016B',[(-1.4,j*.5-.75,.6,.25) for j in range(4)]+[(j*.5-.75,1.4,.25,.6) for j in range(4)]+[(1.4,.75-j*.5,.6,.25) for j in range(4)]+[(.75-j*.5,-1.4,.25,.6) for j in range(4)]+[(0,0,1.60,1.60)],3,3)
+custom('DYY0014A',[(x*1.5,j*.5,1.05,.30) for x in [-1,1] for j in (range(-3,4) if x<0 else range(3,-4,-1))],3.26,4.2)
+custom('DCU0008A',[(x*1.55,j*.5,.85,.30) for x in [-1,1] for j in ([-1.5,-.5,.5,1.5] if x<0 else [1.5,.5,-.5,-1.5])],2.3,2)
+custom('TSON4',[(-.75,.75,.4,.6),(.75,.75,.4,.6),(.5125,-.575,.6,.95),(-.5125,-.575,.6,.95)],1.95,1.8)
 custom('DRC0010J',[(s*1.4,j*.5,.6,.24) for s in [-1,1] for j in (range(-2,3) if s<0 else range(2,-3,-1))]+[(0,0,1.65,2.4)],3,3)
 def symbol(p):
     ref=p['ref']; pins=list(p['nets']); n=len(pins); simple=ref[0] in 'RC'
-    name='A2:'+ref
+    name='A3:'+ref
     # 1.27 mm grid, electrical pins face outward.
     hw=2.54 if simple else 10.16
     half=(n+1)//2
@@ -69,23 +84,26 @@ def schematic(board,items,path):
         ('05   BUFFER','U4 C14 C15 R5 R6 R7 C12 C13 R8 R9 R10 R11 R12 R13') if rx else ('05   INPUT PAD','R5 R6 R7 R8 C12 C13 C14 C15'),
         ('06   JACK + RAILS','J2 D4 D5 U6 R14 C19 C20 U5 C16 C17 C18 R20 C25 R21 C26' if rx else 'J2 D4 D5'),
         ('07   TEST', ' '.join(p['ref'] for p in items if p['ref'].startswith('TP')))]
+    if rx:
+        groups += [('08   PEAK + DC TRIP','U8 U10 C30 C31 C32 C33 R22 R23 R24 R25 R26 R27 R28 R29 R30 R31 R32 R33 R34 R35'),
+                   ('09   INTERLOCK','U9 U11 C34 C35 R36 R37 R38 R39 R40 R41 R42 K1 K2')]
     order=[]
     for i,(title,refs) in enumerate(groups):
-        content+=note(17+i*80,29,title,2.2)
+        content+=note(17+i*62.23,29,title,2.2)
         for r in refs.split():order.append((i,next(p for p in items if p['ref']==r)))
     assert len(order)==len(items)
-    content+=note(17,19,'A2     /     '+board.upper()+'     +     48 kHz STEREO     /     LAB REVIEW ONLY',3)
+    content+=note(17,19,'A3     /     '+board.upper()+'     +     48 kHz STEREO     /     LAB REVIEW ONLY',3)
     content+=note(17,378,'U1 land pattern provisional. Verify module, mating TRS contacts, clocking and RF approval before use.',1.8)
     content+=note(17,386,'External source flags below. AGND and DGND share one uninterrupted reference. Values in ohms and farads.',1.6)
     content+=note(17,394,'Use noninductive dummy loads only. No cell or earphones until the safety gates in TEST_PLAN pass.',1.8)
     for col,p in order:
-        if x!=round(44.45+col*80.01,3):x=round(44.45+col*80.01,3);y=38.1
+        if x!=round(44.45+col*62.23,3):x=round(44.45+col*62.23,3);y=38.1
         libsym,ends,h=symbol(p);syms+=libsym+'\n'
         assert y+2*h+14<370
         y+=h+5.08
         ref=p['ref']
         assert x<570
-        content+=f'(symbol(lib_id "A2:{ref}")(at {x} {y} 0)(unit 1)(in_bom yes)(on_board yes)(uuid "{p["id"]}")'
+        content+=f'(symbol(lib_id "A3:{ref}")(at {x} {y} 0)(unit 1)(in_bom yes)(on_board yes)(uuid "{p["id"]}")'
         for j,(key,value) in enumerate([('Reference',ref),('Value',p['value']),('Footprint',p['fp'])]):
             content+=f'(property "{key}" "{value}"(at {x} {y-h-2.54-j*2.54} 0)(effects(font(size 1.1 1.1))'+(' hide' if j==2 else '')+'))'
         content+=f'(instances(project "{board}"(path "/{root}"(reference "{ref}")(unit 1)))))\n'
@@ -95,29 +113,29 @@ def schematic(board,items,path):
             c=round(a+3.81*s,4)
             content+=f'(wire(pts(xy {a} {b})(xy {c} {b}))(stroke(width 0)(type default)))'
             content+=f'(global_label "{net}"(shape bidirectional)(at {c} {b} {180 if s<0 else 0})(effects(font(size 1 1))(justify {"right" if s<0 else "left"})))\n'
-        y+=h+8.89
+        y+=h+(6.35 if col==7 else 8.89)
     # Physical supply sources at connectors and U7. Mark net drivers explicitly.
     power=['GND','VBUS']+(['SYS','BAT'] if board=='receiver' else [])
-    syms+='(symbol "A2:FEED"(pin_numbers hide)(pin_names hide)(in_bom no)(on_board no)(property "Reference" "#FLG"(at 0 0 0)(effects(font(size 1 1)) hide))(property "Value" "FEED"(at 0 2.54 0)(effects(font(size 1 1))))(symbol "FEED_1_1"(pin power_out line(at 0 0 0)(length 2.54)(name "feed"(effects(font(size 1 1))))(number "1"(effects(font(size 1 1)))))))'
+    syms+='(symbol "A3:FEED"(pin_numbers hide)(pin_names hide)(in_bom no)(on_board no)(property "Reference" "#FLG"(at 0 0 0)(effects(font(size 1 1)) hide))(property "Value" "FEED"(at 0 2.54 0)(effects(font(size 1 1))))(symbol "FEED_1_1"(pin power_out line(at 0 0 0)(length 2.54)(name "feed"(effects(font(size 1 1))))(number "1"(effects(font(size 1 1)))))))'
     for i,n in enumerate(power):
         fx=304.8+i*38.1
-        content+=f'(symbol(lib_id "A2:FEED")(at {fx} 389.89 0)(unit 1)(in_bom no)(on_board no)(uuid "{uid(board+n)}")(property "Reference" "#FLG0{i}"(at {fx} 389.89 0)(effects(font(size 1 1)) hide))(property "Value" "FEED"(at {fx} 387.35 0)(effects(font(size 1 1))))(instances(project "{board}"(path "/{root}"(reference "#FLG0{i}")(unit 1)))))(global_label "{n}"(shape input)(at {fx} 389.89 180)(effects(font(size 1 1))(justify right)))'
+        content+=f'(symbol(lib_id "A3:FEED")(at {fx} 389.89 0)(unit 1)(in_bom no)(on_board no)(uuid "{uid(board+n)}")(property "Reference" "#FLG0{i}"(at {fx} 389.89 0)(effects(font(size 1 1)) hide))(property "Value" "FEED"(at {fx} 387.35 0)(effects(font(size 1 1))))(instances(project "{board}"(path "/{root}"(reference "#FLG0{i}")(unit 1)))))(global_label "{n}"(shape input)(at {fx} 389.89 180)(effects(font(size 1 1))(justify right)))'
     for p in items:
         if p['ref'].startswith('TP'):
-            tag='(symbol(lib_id "A2:'+p['ref']+'")'
+            tag='(symbol(lib_id "A3:'+p['ref']+'")'
             i=content.index(tag)
             content=content[:i]+content[i:].replace('(in_bom yes)','(in_bom no)',1)
-    (path/'A2.kicad_sym').write_text('(kicad_symbol_lib(version 20241209)(generator "kicad_symbol_editor")'+syms.replace('(symbol "A2:','(symbol "')+')')
-    (path/'sym-lib-table').write_text('(sym_lib_table\n (version 7)\n (lib (name "A2")(type "KiCad")(uri "${KIPRJMOD}/A2.kicad_sym")(options "")(descr ""))\n)\n')
-    (path/(board+'.kicad_sch')).write_text(f'(kicad_sch(version 20250114)(generator "eeschema")(uuid "{root}")(paper "A2")(title_block(title "A2   /   {board.upper()}     •     ENGINEERING HOLD")(rev "A2.0"))(lib_symbols {syms})'+content+f'(sheet_instances(path "/"(page "1"))))',encoding='utf8')
+    (path/'A3.kicad_sym').write_text('(kicad_symbol_lib(version 20241209)(generator "kicad_symbol_editor")'+syms.replace('(symbol "A3:','(symbol "')+')')
+    (path/'sym-lib-table').write_text('(sym_lib_table\n (version 7)\n (lib (name "A3")(type "KiCad")(uri "${KIPRJMOD}/A3.kicad_sym")(options "")(descr ""))\n)\n')
+    (path/(board+'.kicad_sch')).write_text(f'(kicad_sch(version 20250114)(generator "eeschema")(uuid "{root}")(paper "A2")(title_block(title "A3   /   {board.upper()}     •     ENGINEERING HOLD")(rev "A3.0"))(lib_symbols {syms})'+content+f'(sheet_instances(path "/"(page "1"))))',encoding='utf8')
 def build(board):
     path=Path('hardware')/board; items=parts(board=='receiver')
     schematic(board,items,path)
-    rules=dict(min_clearance=.15,min_track_width=.15,min_via_diameter=.5,min_through_hole_diameter=.25,min_hole_clearance=.2,min_copper_edge_clearance=.3)
-    (path/(board+'.kicad_pro')).write_text(json.dumps(dict(board=dict(design_settings=dict(rules=rules)),net_settings=dict(classes=[dict(name='Default',clearance=.15,track_width=.2,via_diameter=.55,via_drill=.25)])),indent=2))
-    (path/'fp-lib-table').write_text('(fp_lib_table\n (version 7)\n (lib (name "A2")(type "KiCad")(uri "${KIPRJMOD}/../libraries/A2.pretty")(options "")(descr ""))\n)\n')
+    rules=dict(min_clearance=.13,min_track_width=.13,min_via_diameter=.45,min_through_hole_diameter=.2,min_hole_clearance=.2,min_copper_edge_clearance=.3)
+    (path/(board+'.kicad_pro')).write_text(json.dumps(dict(board=dict(design_settings=dict(rules=rules)),net_settings=dict(classes=[dict(name='Default',clearance=.13,track_width=.2,via_diameter=.45,via_drill=.2)])),indent=2))
+    (path/'fp-lib-table').write_text('(fp_lib_table\n (version 7)\n (lib (name "A3")(type "KiCad")(uri "${KIPRJMOD}/../libraries/A3.pretty")(options "")(descr ""))\n)\n')
     tbl=path/'fp-lib-table'
-    entries=''.join('(lib (name "'+l+'") (type "KiCad") (uri "${KICAD10_FOOTPRINT_DIR}/'+l+'.pretty") (options "") (descr ""))\n' for l in sorted({p['fp'].split(':')[0] for p in items}-{'A2'}))
+    entries=''.join('(lib (name "'+l+'") (type "KiCad") (uri "${KICAD10_FOOTPRINT_DIR}/'+l+'.pretty") (options "") (descr ""))\n' for l in sorted({p['fp'].split(':')[0] for p in items}-{'A3'}))
     tbl.write_text(tbl.read_text().rstrip()[:-1]+'\n'+entries+')\n')
     b=k.BOARD();b.SetCopperLayerCount(4)
     mm=k.FromMM
@@ -128,7 +146,7 @@ def build(board):
     padfile=open(path/'pads.txt','w')
     for p in items:
         l,key=p['fp'].split(':')
-        f=k.FootprintLoad(str(local if l=='A2' else lib/(l+'.pretty')),key)
+        f=k.FootprintLoad(str(local if l=='A3' else lib/(l+'.pretty')),key)
         assert f,key
         f.SetFPIDAsString(p['fp']);f.SetReference(p['ref']);f.SetValue(p['value'])
         f.SetPosition(v(p['x'],p['y']));f.SetOrientationDegrees(p['angle'])
@@ -158,15 +176,15 @@ def build(board):
         z.Outline().NewOutline()
         for x,y in [(8,-10),(34,-10),(34,.45),(8,.45)]:z.Outline().Append(v(x,y))
         b.Add(z)
-    t=k.PCB_TEXT(b);t.SetText('A2  /  '+board.upper()+'     LAB ONLY');t.SetTextSize(k.VECTOR2I(mm(.85),mm(.85)));t.SetTextThickness(mm(.13));t.SetMirrored(True);t.SetLayer(k.B_SilkS);t.SetPosition(v(21,20));b.Add(t)
+    t=k.PCB_TEXT(b);t.SetText('A3  /  '+board.upper()+'     LAB ONLY');t.SetTextSize(k.VECTOR2I(mm(.85),mm(.85)));t.SetTextThickness(mm(.13));t.SetMirrored(True);t.SetLayer(k.B_SilkS);t.SetPosition(v(21,20));b.Add(t)
     if 'route' in sys.argv:
         subprocess.run([str(Path('.tools/router.exe').resolve()),str(path)],check=True)
         for row in (path/'routes.txt').read_text().splitlines():
             name,layer,*coords=row.split();x,y,X,Y,width=map(float,coords)
             if layer=='2':
-                o=k.PCB_VIA(b);o.SetPosition(v(x,y));o.SetWidth(mm(.55));o.SetDrill(mm(.25))
+                o=k.PCB_VIA(b);o.SetPosition(v(x,y));o.SetWidth(mm(.45));o.SetDrill(mm(.20))
             else:
-                o=k.PCB_TRACK(b);o.SetStart(v(x,y));o.SetEnd(v(X,Y));o.SetLayer(k.F_Cu if layer=='0' else k.B_Cu);o.SetWidth(mm(width))
+                o=k.PCB_TRACK(b);o.SetStart(v(x,y));o.SetEnd(v(X,Y));o.SetLayer(k.F_Cu if layer=='0' else k.In2_Cu if layer=='3' else k.B_Cu);o.SetWidth(mm(width))
             o.SetNet(nets[name]);b.Add(o)
     k.ZONE_FILLER(b).Fill(b.Zones());k.SaveBoard(str(path/(board+'.kicad_pcb')),b)
 for name in ['receiver','transmitter']:build(name)

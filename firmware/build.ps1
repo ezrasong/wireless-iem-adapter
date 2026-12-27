@@ -1,9 +1,24 @@
-param([switch]$LongSlot,[string]$Zig=".tools/compiler/ziglang/zig.exe",[string]$MDK=".tools/nrfx/bsp/stable/mdk",[string]$CMSIS=".tools/cmsis/CMSIS/Core/Include")
+param([switch]$LongSlot,[string]$Calibration, [switch]$NewPair,[uint32]$PairId=0,[string]$Zig=".tools/compiler/ziglang/zig.exe",[string]$MDK=".tools/nrfx/bsp/stable/mdk",[string]$CMSIS=".tools/cmsis/CMSIS/Core/Include")
 $ErrorActionPreference="Stop"
 python firmware/filter.py
 if ($LASTEXITCODE -ne 0) {throw 'filter failed'}
 New-Item -ItemType Directory -Force firmware/build | Out-Null
-$defines=@()
+$identity="firmware/build/pair-id.txt"
+if($NewPair -and $PairId){throw 'Choose NewPair or PairId'}
+if(!$NewPair -and !$PairId -and (Test-Path $identity)){$PairId=[uint32](Get-Content $identity -Raw).Trim()}
+if(!$PairId){
+    $rng=[System.Security.Cryptography.RandomNumberGenerator]::Create()
+    $bytes=New-Object byte[] 4
+    do {$rng.GetBytes($bytes);$PairId=[BitConverter]::ToUInt32($bytes,0)}while(!$PairId)
+    $rng.Dispose()
+}
+$PairId | Set-Content -Encoding ascii $identity
+$defines=@("-DPAIR_ID=${PairId}u")
+if($Calibration){
+    $fit=python firmware/calibrate.py $Calibration
+    if($LASTEXITCODE -ne 0){throw "Battery calibration rejected"}
+    $defines+=$fit.Split(" ")
+}
 if($LongSlot){$defines+='-DLONG_SLOT'}
 foreach($b in 'receiver','transmitter'){
     $desktop=[int]($b -eq 'transmitter')

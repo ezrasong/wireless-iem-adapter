@@ -4,7 +4,7 @@ from scipy.optimize import minimize_scalar
 import csv
 with open("simulation/fidelity.csv","w",newline="") as out:
     w=csv.writer(out);w.writerow("timestamp_jitter_us,ppm,input_hz,fit_error_hz,gain_dB,residual_20_20k_pct,peak_LSB".split(","))
-    for jitter in [0,2]:
+    for jitter in [0,1,2,3]:
       for ppm in [-100,0,100]:
         fs=32000000/672*(1+ppm*1e-6)
         raw=np.fromfile(f".tools/tone{ppm}-{jitter}.raw",dtype="<i2").reshape(-1,2).astype(float)
@@ -21,6 +21,7 @@ with open("simulation/fidelity.csv","w",newline="") as out:
             f=np.fft.rfftfreq(len(t),1/fs)
             r=np.fft.rfft(residual)[(f>=20)&(f<=20000)]
             row=[ppm,hz,df,20*np.log10(gain/29000),200*np.linalg.norm(r)/len(t)/gain,max(abs(x))]
-            print(jitter,*row);w.writerow([jitter]+row)
-            if not jitter:assert row[4]<.003
+            us='floor16MHz' if jitter==3 else (.0625 if jitter==1 else jitter)
+            print(us,*row);w.writerow([us]+row)
+            if jitter in (0,1,3):assert row[4]<.003
             assert abs(row[3])<.01 and row[5]<30000

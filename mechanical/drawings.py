@@ -1,4 +1,4 @@
-﻿"""Create vector dimension sheets and coordinate-keyed board maps from the A2 database."""
+"""Create vector dimension sheets and coordinate-keyed board maps from the A3 database."""
 from reportlab.pdfgen.canvas import Canvas
 from reportlab.lib.colors import HexColor as col
 from reportlab.lib.pagesizes import A3,landscape
@@ -14,7 +14,7 @@ def label(x,y,s,size=10,color=ink,align='left',bold=False):
 def line(x,y,u,v,color=gray):
     c.setStrokeColor(col(color));c.setLineWidth(.7);c.line(x,y,u,v)
 def head(title):
-    label(45,791,'A2     /     WIRELESS STEREO     +     ENGINEERING REVIEW',11,accent,bold=True)
+    label(45,791,'A3     /     WIRELESS STEREO     +     ENGINEERING REVIEW',11,accent,bold=True)
     label(45,747,title,28,bold=True)
     label(W-45,791,'HOLD     /     UNTESTED',11,amber,'right',True)
     line(45,725,W-45,725);line(45,54,W-45,54)
@@ -61,23 +61,28 @@ for rx in (True,False):
     b='receiver' if rx else 'transmitter';out=Path('manufacturing/HOLD')/b
     c=Canvas(str(out/'assembly.pdf'),pagesize=(W,H));head(b.capitalize()+'   /   top assembly')
     x,y,s=78,614,10.5
-    c.setStrokeColor(col(ink));c.rect(x,y-50*s,42*s,50*s)
-    c.setFillColor(col('#E4F4EF'));c.rect(x+12.3*s,y-17.2*s,17.4*s,23.2*s,fill=1)
-    label(x+21*s,y+26,'RF   /   OVERHANG 6',10,accent,'center',True)
-    dim(x,y-50*s-15,x+42*s,y-50*s-15,'42')
-    dim(x-15,y-50*s,x-15,y,'50')
-    for row in Path('hardware',b,'pads.txt').read_text().splitlines():
-        r,no,n,a,d,w,h,hole=row.split();a,d,w,h=map(float,(a,d,w,h))
-        c.setFillColor(col('#D6DBE0' if no!='1' else '#F3AA67'))
-        c.rect(x+(a-w/2)*s,y-(d+h/2)*s,w*s,h*s,fill=1,stroke=0)
     items=parts(rx)
+    def plan(start):
+        c.setStrokeColor(col(ink));c.rect(x,y-50*s,42*s,50*s)
+        c.setFillColor(col('#E4F4EF'));c.rect(x+12.3*s,y-17.2*s,17.4*s,23.2*s,fill=1)
+        label(x+21*s,y+26,'RF   /   OVERHANG 6',10,accent,'center',True)
+        dim(x,y-50*s-15,x+42*s,y-50*s-15,'42')
+        dim(x-15,y-50*s,x-15,y,'50')
+        for row in Path('hardware',b,'pads.txt').read_text().splitlines():
+            r,no,n,a,d,w,h,hole=row.split();a,d,w,h=map(float,(a,d,w,h))
+            c.setFillColor(col('#D6DBE0' if no!='1' else '#F3AA67'))
+            c.rect(x+(a-w/2)*s,y-(d+h/2)*s,w*s,h*s,fill=1,stroke=0)
+        for p in items[start:start+80]:
+            a=x+p['x']*s;d=y-p['y']*s
+            label(a,d-2,p['ref'],6 if p['ref'].startswith('TP') else 7,ink,'center',True)
+        label(574,76,'Coordinates from top left, Y down. Orange marks numeric pad 1. Verify connector keys separately.',10,gray)
+    plan(0)
     for i,p in enumerate(items):
-        a=x+p['x']*s;d=y-p['y']*s
-        label(a,d-2,p['ref'],6 if p['ref'].startswith('TP') else 7,ink,'center',True)
-        u=575+287*(i//40);v=665-14.2*(i%40)
+        if i==80:
+            c.showPage();head(b.capitalize()+'   /   protection and test points');plan(i)
+        u=575+287*((i%80)//40);v=665-14.2*(i%40)
         if not i%40:
             for offset,title in [(0,'REF'),(42,'VALUE'),(191,'X'),(222,'Y'),(256,'ROT')]:label(u+offset,v+19,title,8,accent,bold=True)
         label(u,v,p['ref'],8,bold=True);label(u+42,v,p['value'],8)
-        for j,n in enumerate(['x','y','angle']):label(u+[191,222,256][j],v,p[n],8)
-    label(574,76,'Coordinates from top left, Y down. Orange marks numeric pad 1. Verify connector keys separately.',10,gray)
+        for j,n in enumerate(['x','y','angle']):label(u+[191,222,256][j],v,round(p[n],3),8)
     c.showPage();c.save()

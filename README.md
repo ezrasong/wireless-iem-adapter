@@ -1,3 +1,3 @@
 # Wireless IEM adapter
 
-A2 design snapshot. Unverified hardware. Do not fabricate or power from this revision.
+A3 design snapshot. Unverified hardware. Do not fabricate or power from this revision.

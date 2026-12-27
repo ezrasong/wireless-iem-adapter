@@ -6,7 +6,7 @@
 #include <stdlib.h>
 int main(void){
     uint8_t wire[WIRE]; Stereo x[FRAMES];
-    for(int jitter=0;jitter<=2;jitter+=2)for(int ppm=-100;ppm<=100;ppm+=100){
+    for(int jitter=0;jitter<=3;jitter++)for(int ppm=-100;ppm<=100;ppm+=100){
         uint32_t random=21957;
         Receiver s;init_rx(&s,0,0);
         double rate=32000000./672*(1.+ppm*1.e-6);
@@ -15,7 +15,7 @@ int main(void){
         unsigned src=0,seq=0;
         for(int k=0;k<10*rate;k+=4){
             double t=k/rate+.000037;
-            unsigned now=(unsigned)(t*1000);tick(&s,now,3850,false,false);
+            unsigned now=(unsigned)(t*1000);s.contact=s.arm;tick(&s,now,3850,false,false);
             while((src+FRAMES)/48000.+(WIRE+10)*.000002+.000075<=t){
                 for(int j=0;j<FRAMES;j++,src++){
                     double phase=6.283185307179586*src/48000;
@@ -25,8 +25,15 @@ int main(void){
                 assert(receive(&s,now,wire,WIRE,true));
             }
             random=random*1664525u+1013904223u;
-            float noise=jitter*((float)(random>>8)/8388608.f-1.f);
-            arrival(&s,(float)((t-(src/48000.+(WIRE+10)*.000002+.000075))*1e6)+noise);
+            float noise=(jitter==1?.0625f:(float)jitter)*((float)(random>>8)/8388608.f-1.f);
+            double received=src/48000.+(WIRE+10)*.000002+.000075;
+            // Exact rational ticks. I2S edges share the RX timer clock. A double floor(t*Hz)
+            // generates spurious 1-tick slips at exact integers. TX and RX clocks differ.
+            int64_t den=1000000+ppm;
+            int64_t dma=(int64_t)k*336+592*den/1000000;
+            int64_t end=((int64_t)src*1000+3*((WIRE+10)*32+1200))*den/3000000;
+            float captured=(float)(dma-end)*.0625f;
+            arrival(&s,jitter==3?captured:(float)((t-received)*1.e6)+noise);
             for(int j=0;j<4;j++){
                 Stereo y=render_frame(&s);
                 assert(fwrite(&y,sizeof(y),1,file)==1);

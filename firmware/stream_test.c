@@ -13,19 +13,19 @@ int main(void){
         Receiver s;init_rx(&s,0,0);
         uint8_t wire[WIRE];Stereo x[FRAMES];
         int src=0,seq=0,pk=0;double delay=0;
-        for(int k=0;k<3*rate;k+=4){
+        for(int k=0;k<6*rate;k+=4){
             double t=k/rate+phase*1.e-6;
             unsigned now=(unsigned)(t*1000);
-            tick(&s,now,3850,false,false);
+            s.contact=s.arm;tick(&s,now,3850,false,false);
             while((src+FRAMES)/48000.+(WIRE+10)*.000002+.000075<=t){
-                for(int j=0;j<FRAMES;j++,src++)x[j]=(Stereo){src==120000?24000:0,0};
+                for(int j=0;j<FRAMES;j++,src++)x[j]=(Stereo){src==264000?24000:0,0};
                 tx_encode(wire,717,(uint16_t)seq++,x);
                 assert(receive(&s,now,wire,WIRE,true));
             }
             arrival(&s,(float)((t-(src/48000.+(WIRE+10)*.000002+.000075))*1e6));
             for(int j=0;j<4;j++){
                 Stereo y=render_frame(&s);
-                if(abs(y.l)>pk){pk=abs(y.l);delay=t+(j+4)/rate-2.5;}
+                if(abs(y.l)>pk){pk=abs(y.l);delay=t+(j+4)/rate-5.5;}
             }
         }
         assert(s.mode==PLAY&&!s.underruns&&pk>10000);

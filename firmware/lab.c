@@ -11,12 +11,26 @@
 #ifndef DESKTOP
 #define DESKTOP 0
 #endif
-#define PAIR_ID 0x41320001u
+#ifndef PAIR_ID
+#error Build both ends with the same nonzero PAIR_ID
+#endif
+#define T NRF_TIMER20_S
+#define W NRF_WDT30_S
+extern void configure_timing(bool desktop);
+#ifndef BAT_GAIN_Q16
+#define BAT_GAIN_Q16 86400
+#define BAT_OFFSET_Q16 0
+#endif
+static unsigned battery_mv(int raw){
+    if(raw<=0||raw>=4095)return 0;
+    int mv=(raw*BAT_GAIN_Q16+BAT_OFFSET_Q16+32768)>>16;
+    return mv>0&&mv<=4300?(unsigned)mv:0;
+}
 static Receiver rx;
 static uint8_t wire[WIRE] __attribute__((aligned(4)));
 static uint32_t dma[2][FRAMES];
 static volatile int16_t sense __attribute__((aligned(4)));
-volatile struct {uint32_t ms,slots,crc,missed,blocks,mv,failed,max_cycles;uint16_t depth;Mode mode;} logbook;
+volatile struct {int32_t raw_code;uint32_t reset_reason,ms,slots,crc,missed,blocks,mv,failed,max_cycles;uint16_t depth;Mode mode;} logbook;
 extern void apply_rx(const Receiver *,unsigned);
 extern void configure_radio(void);
 extern void configure_i2s(bool);
@@ -26,7 +40,7 @@ extern uint32_t _stack,_load,_data,_edata,_bss,_end;
 void boot(void);
 void _start(void) __attribute__((alias("boot")));
 static void trip(void){
-    if(!DESKTOP){P->OUTCLR=(1<<6)|(1<<13)|(1<<5);P->DIRSET=(1<<6)|(1<<13)|(1<<5);}
+    if(!DESKTOP){P->OUTCLR=(1<<2)|(1<<6)|(1<<13)|(1<<5);P->DIRSET=(1<<2)|(1<<6)|(1<<13)|(1<<5);}
     logbook.failed++;
     for(;;)__WFE();
 }
@@ -48,18 +62,30 @@ void boot(void){
     SystemInit();SystemCoreClockUpdate();
     unsigned mhz=SystemCoreClock/1000000u;
     if(mhz!=64&&mhz!=128)trip();
-    if(!DESKTOP){init_rx(&rx,0,0);apply_rx(&rx,255);}
+    logbook.reset_reason=NRF_RESET_S->RESETREAS;
+    uint32_t dog=logbook.reset_reason&(RESET_RESETREAS_DOG0_Msk|RESET_RESETREAS_DOG1_Msk);
+    NRF_RESET_S->RESETREAS=dog;
+    if(!DESKTOP){
+        // These two pins share the NFC pads. Select GPIO before driving ARM.
+        NRF_NFCT_S->PADCONFIG=NFCT_PADCONFIG_ENABLE_Disabled<<NFCT_PADCONFIG_ENABLE_Pos;
+        if(NRF_NFCT_S->PADCONFIG&NFCT_PADCONFIG_ENABLE_Msk)trip();
+        init_rx(&rx,PAIR_ID,0);
+        if(dog)rx.mode=FAULT;
+        apply_rx(&rx,255);
+    }
     P->PIN_CNF[9]=GPIO_PIN_CNF_PULL_Pullup<<GPIO_PIN_CNF_PULL_Pos;
     X->EVENTS_XOSTARTED=0;X->TASKS_XOSTART=1;
     unsigned timeout=4000000;
     while(!X->EVENTS_XOSTARTED)if(!--timeout)trip();
     SysTick->LOAD=0xffffff;SysTick->VAL=0;SysTick->CTRL=5;
-    configure_radio();configure_i2s(DESKTOP);
+    configure_radio();configure_i2s(DESKTOP);configure_timing(DESKTOP);
+    W->CRV=8192;W->RREN=1;W->CONFIG=WDT_CONFIG_SLEEP_Run;W->TASKS_START=1;
     const unsigned block=DESKTOP?FRAMES:4;
-    unsigned powered_at=0;
+    unsigned powered_at=0,last_dma=0;
     unsigned phase=0,prev=SysTick->VAL,ms=0,frac=0,age=0,adc_age=0,button=0;
-    bool first=true,enabled=false,stream=true,waiting=false;
-    unsigned bank=0,voltage=0,arrival_clock=0;uint16_t seq=0;
+    bool first=true,enabled=false,stream=!dog,waiting=false;
+    unsigned bank=0,voltage=0,arrival_clock=0,expected_end=0;uint16_t seq=0;
+    const unsigned period_ticks=(FRAMES*16000u+24u)/48u;
     if(DESKTOP){next_dma(true,dma[0],block);I->TASKS_START=1;enabled=true;}
     for(;;){
         unsigned clock=SysTick->VAL,dt=(prev-clock)&0xffffff;prev=clock;
@@ -67,24 +93,26 @@ void boot(void){
         if(!DESKTOP&&ADC->EVENTS_STARTED){ADC->EVENTS_STARTED=0;ADC->TASKS_SAMPLE=1;}
         if(!DESKTOP&&ADC->EVENTS_END){
             ADC->EVENTS_END=0;ADC->TASKS_STOP=1;
-            voltage=sense>0?(unsigned)sense*5400/4096:0;logbook.mv=voltage;adc_age=0;
+            logbook.raw_code=sense;voltage=battery_mv(sense);logbook.mv=voltage;adc_age=0;
         }
         if(frac>=mhz*1000){
             frac-=mhz*1000;ms++;logbook.ms=ms;
+            if(enabled&&ms-last_dma>3&&(!DESKTOP||ms>2500))trip();
+            W->RR[0]=WDT_RR_RR_Reload;
             button=(P->IN&(1u<<9))?0:button+1;
             if(!DESKTOP){
                 if(ms==35||ms%500==0)sample();
                 adc_age++;
+                rx.contact=(P->IN&(1u<<3))!=0;
                 if(voltage||ms>50)tick(&rx,ms,voltage,button==40,adc_age>1200);
                 logbook.mode=rx.mode;logbook.depth=(uint16_t)(rx.wr-rx.rd);
-                if(rx.mode==SEEK&&button==2000){rx.id=0;rx.pairing=true;}
             }else if(button==40)stream=!stream;
         }
         if(!DESKTOP){
             if(!rx.power){
                 if(enabled){
                     // Assert both mutes and stop digital outputs before dropping VA.
-                    P->OUTCLR=(1u<<6)|(1u<<13);
+                    P->OUTCLR=(1u<<2)|(1u<<6)|(1u<<13);
                     I->EVENTS_STOPPED=0;I->TASKS_STOP=1;
                     unsigned spins=mhz*200;
                     while(!I->EVENTS_STOPPED)if(!--spins)trip();
@@ -95,7 +123,7 @@ void boot(void){
             apply_rx(&rx,(frac*256)/(mhz*1000));
             if(!enabled&&rx.power&&ms-powered_at>=3){
                 I->ENABLE=1;
-                first=true;bank=0;
+                first=true;bank=0;last_dma=ms;
                 for(int i=0;i<2;i++)for(unsigned j=0;j<block;j++)dma[i][j]=0;
                 next_dma(false,dma[0],block);I->EVENTS_TXPTRUPD=0;I->TASKS_START=1;enabled=true;
             }
@@ -104,12 +132,17 @@ void boot(void){
                 waiting=false;
                 if(scan&&R->EVENTS_END){
                     if(R->CRCSTATUS){
-                        if(receive(&rx,ms,wire,WIRE,true)){logbook.slots++;seq=rx.expect;arrival_clock=clock;}
-                    }else {logbook.crc++;if(rx.locked)seq++;}
+                        if(receive(&rx,ms,wire,WIRE,true)){logbook.slots++;seq=rx.expect;arrival_clock=T->CC[0];expected_end=arrival_clock+period_ticks;}
+                        else if(!rx.locked)phase+=16;
+                    }else {logbook.crc++;if(rx.locked){seq++;expected_end+=period_ticks;}}
                 }
             }
-            if(waiting&&(!scan||age>(rx.locked?FRAMES*21+12:4500)*mhz)){
-                if(rx.locked)seq++;else phase+=16;
+            // Predict the next END from the last good capture, not from late software RXEN.
+            // Give END four us of lateness and don't race PHYEND->DISABLED.
+            if(waiting&&rx.locked)T->TASKS_CAPTURE[3]=1;
+            bool late=waiting&&(rx.locked?(int32_t)(T->CC[3]-expected_end)>64:age>4500*mhz);
+            if(waiting&&(!scan||late)&&!R->EVENTS_END&&!R->EVENTS_DISABLED){
+                if(rx.locked){seq++;expected_end+=period_ticks;}else phase+=16;
                 R->TASKS_DISABLE=1;age=0;logbook.missed++;
             }
             if(scan&&!waiting&&!R->STATE){
@@ -117,6 +150,7 @@ void boot(void){
             }
         }
         if(!enabled||!(DESKTOP?I->EVENTS_RXPTRUPD:I->EVENTS_TXPTRUPD))continue;
+        last_dma=ms;if(DESKTOP)R->SUBSCRIBE_TXEN=0;
         I->EVENTS_RXPTRUPD=0;I->EVENTS_TXPTRUPD=0;
         unsigned before=SysTick->VAL;
         if(!first){
@@ -125,11 +159,11 @@ void boot(void){
                 for(int i=0;i<FRAMES;i++)input[i]=(Stereo){(int16_t)dma[bank][i],(int16_t)(dma[bank][i]>>16)};
                 if(stream&&ms>2500&&!R->STATE){
                     tx_encode(wire,PAIR_ID,seq,input);
-                    if(arm_slot(true,wire,seq,PAIR_ID))logbook.slots++;
+                    if(arm_slot(true,wire,seq,PAIR_ID))logbook.slots++;else logbook.missed++;
                 }else logbook.missed++;
                 seq++;
             }else{
-                arrival(&rx,(float)((arrival_clock-clock)&0xffffff)/mhz);
+                arrival(&rx,(float)(int32_t)(T->CC[1]-arrival_clock)*.0625f);
                 for(unsigned i=0;i<block;i++){
                     Stereo v=render_frame(&rx);dma[bank][i]=(uint16_t)v.l|((uint32_t)(uint16_t)v.r<<16);
                 }

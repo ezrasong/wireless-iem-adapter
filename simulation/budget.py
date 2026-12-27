@@ -16,9 +16,9 @@ def ac(f,top=6810,sh=1200,c=4.7e-6,cf=680e-12,rs=470,rin=10000,low=330,co=2.2e-9
 f=np.geomspace(10,40000,1001)
 tx,rx=ac(f)
 a1=hp(2j*np.pi*f,.022)
-np.savetxt(out/'transfer.csv',np.c_[f,db(a1),db(tx),db(rx),db(tx*rx/np.prod(ac(1000)))],delimiter=',',header='Hz,A1_dB,TX_pad_dB,RX_pad_dB,A2_relative_dB',comments='')
+np.savetxt(out/'transfer.csv',np.c_[f,db(a1),db(tx),db(rx),db(tx*rx/np.prod(ac(1000)))],delimiter=',',header='Hz,A1_dB,TX_pad_dB,RX_pad_dB,A3_relative_dB',comments='')
 t,r=np.abs(ac(1000))
-fs=2.1*r*18/18.22
+fs=2.1*r*18/18.32
 noise=[fs*10**(-99/20),fs*10**(-98.09/20),fs*10**(-112/20),2.8e-9*np.sqrt(19980),np.sqrt(4*1.380649e-23*300*par(330,10470)*19980),.8e-12*320*np.sqrt(19980)]
 # independent continuous uniform stress factors, no yield interpretation
 rng=np.random.default_rng(54)
@@ -33,11 +33,11 @@ results=dict(A1_20Hz_dB=db(hp(2j*np.pi*20,.022)),TX_gain=t,ADC_fullscale_Vrms_in
     noise_proxy_dB=db(fs/np.linalg.norm(noise)),converter_thdn_rss_pct=100*np.sqrt(2)*10**(-93/20),
     resistor_mismatch_max_dB=np.max(abs(db(mid[0]/mid[1]))),
     edge_stress_dB={str(h):[float(g.min()),float(g.max())] for h in [20,20000] for g in [db(np.prod(ac(h,*p),axis=0)/mid)]},
-    source_variation_dB={str(z):db(9/(9+z)/(35/(35+z))) for z in [.22,.35,.5,1]},
+    source_variation_dB={str(z):db(9/(9+z)/(35/(35+z))) for z in [.22,.32,.38,.50,1]},
     # correlated scheduling: depth is pre-read, not additional to full packet age
     wire_us={str(bits):8*(10+8+8*2*bits/8)/4 for bits in (16,24)},
     latency_ms={str(n):17.4/48+.100+(n-32.5)/48+3.5/47.619+.084+.075+.08333 for n in [74,82,90]},
-    runtime_h={str(ma):{str(cap):cap*.85/ma for cap in (500,600,650,900,1200)} for ma in [38,54,70]},
+    runtime_h={str(ma):{str(cap):cap*.85/ma for cap in (500,600,650,900,1200)} for ma in [40,55.5,72]},
     thermal_W_charger_max_scenario=(5.25-3)*.100)
 (out/'predictions.json').write_text(json.dumps(results,indent=2))
 print(json.dumps(results,indent=2))

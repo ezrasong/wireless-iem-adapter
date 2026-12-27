@@ -5,7 +5,7 @@ static const float taps[257][64]={
 static unsigned depth(Receiver *s){return (uint16_t)(s->wr-s->rd);}
 static void state(Receiver *s,Mode m,uint32_t now){s->mode=m;s->since=now;}
 static void reset_fifo(Receiver *s){
-    s->primed=false;s->rd=0;s->wr=0;s->frac=0;s->arrival_phase=s->smooth=s->smooth2=0;s->correction=0;
+    s->primed=false;s->acquired=0;s->base_trim=s->residue1=s->residue2=0;s->rd=0;s->wr=0;s->frac=0;s->arrival_phase=s->smooth=s->smooth2=0;s->correction=0;
     for(int i=0;i<256;i++)s->ring[i]=(Stereo){0,0};
 }
 static void put(uint8_t *p,uint16_t v){p[0]=(uint8_t)v;p[1]=(uint8_t)(v>>8);}
@@ -23,7 +23,7 @@ void init_rx(Receiver *s,uint32_t id,uint32_t now){
     *s=(Receiver){0};s->id=id;s->pairing=!id;s->brightness=18;s->last=now;state(s,SEEK,now);
 }
 static void stop(Receiver *s,Mode m,uint32_t now){
-    s->amp=s->power=s->unmute=s->locked=false;s->gain=0;s->last_out=(Stereo){0,0};
+    s->arm=s->amp=s->power=s->unmute=s->locked=false;s->gain=0;s->last_out=(Stereo){0,0};
     reset_fifo(s);state(s,m,now);
 }
 void tick(Receiver *s,uint32_t now,unsigned mv,bool key,bool fault){
@@ -37,12 +37,23 @@ void tick(Receiver *s,uint32_t now,unsigned mv,bool key,bool fault){
     uint32_t age=now-s->last,d=now-s->since;
     if(s->mode==SETTLE){
         if(d>=10)s->unmute=true;
-        if(d>=30&&age<2){s->amp=true;state(s,RAMP,now);}
-        else if(d>50&&age>=2)stop(s,SEEK,now);
+        if(age>=2){stop(s,SEEK,now);return;}
+        if(d>=30)s->amp=true;
+        // Charge the DC detectors at zero programme level. Reject stuck-high feedback.
+        if(d>=1250&&!s->arm){
+            if(!s->primed||s->contact){stop(s,FAULT,now);return;}
+            s->arm=true;s->since=now-1250;
+        }else if(d>=1253&&s->arm){
+            if(!s->contact){stop(s,FAULT,now);return;}
+            state(s,RAMP,now);
+        }
+    }
+    if((s->mode==RAMP||s->mode==PLAY||s->mode==FADE)&&s->arm&&!s->contact){
+        stop(s,FAULT,now);return;
     }
     if((s->mode==RAMP||s->mode==PLAY)&&age>=2)state(s,FADE,now);
     if(s->mode==FADE&&now-s->since>=3){
-        s->unmute=false;
+        s->arm=s->amp=s->unmute=false;
         if(now-s->since>=8){stop(s,s->next_scan?OFF:SEEK,now);s->next_scan=0;}
     }
     if(s->mode==SEEK&&age>30000)state(s,SLEEP,now);
@@ -88,6 +99,11 @@ static Stereo decay(Receiver *s){
     s->last_out.r=(int16_t)(s->last_out.r*.94f);
     return s->last_out;
 }
+// Compensated updates keep sub-tick errors when the steady offset is several frames.
+static void smooth_update(float *v,float *res,float delta){
+    float d=delta-*res, next=*v+d;
+    *res=(next-*v)-d;*v=next;
+}
 // Interpolate producer position at each DMA service to remove the packet staircase.
 void arrival(Receiver *s,float age_us){
     float a=age_us*.048f;
@@ -106,9 +122,16 @@ Stereo render_frame(Receiver *s){
     }
     // Two-pole fill servo. Include sub-frame position and avoid rounding the 1.008 step.
     float position=(s->frac>>8)*0x1p-24f;
-    s->smooth+=.00025f*((float)n+s->arrival_phase-position-(TARGET-.5f)-s->smooth);
-    s->smooth2+=.00025f*(s->smooth-s->smooth2);
-    float trim=s->smooth2*.000035f;
+    // Fast acquisition followed by a narrower tracking loop. Preserve instantaneous trim.
+    if(s->acquired<190476 && ++s->acquired==190476)s->base_trim=s->smooth2*(.000055f-.000009f);
+    if(s->acquired==190476&&(s->smooth2>5.f||s->smooth2< -5.f)){
+        s->acquired=0;s->base_trim=0;
+    }
+    bool tracking=s->acquired==190476;
+    float pole=tracking?.000070f:.00030f;
+    smooth_update(&s->smooth,&s->residue1,pole*(((float)n-(TARGET-.5f))+s->arrival_phase-position-s->smooth));
+    smooth_update(&s->smooth2,&s->residue2,pole*(s->smooth-s->smooth2));
+    float trim=s->base_trim+s->smooth2*(tracking?.000009f:.000055f);
     s->correction=trim>.00045f?.00045f:trim<-.00045f?-.00045f:trim;
     float l=0,r=0,p=position*256;
     int k=(int)p;float f=p-k;

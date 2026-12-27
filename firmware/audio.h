@@ -17,10 +17,11 @@ typedef struct {
     uint32_t id, last, next_scan, since;
     uint16_t expect,rd,wr;
     uint32_t lost, late, rejected, overruns, underruns, joins;
-    bool primed, locked, pairing, power, amp, unmute;
+    bool primed, locked, pairing, power, amp, unmute, arm, contact;
     uint8_t brightness,led;
     Mode mode;
-    uint32_t frac;
+    uint32_t frac, acquired;
+    float base_trim, residue1, residue2;
     float correction, gain, smooth, smooth2, arrival_phase;
     Stereo ring[256],last_out;
 } Receiver;
