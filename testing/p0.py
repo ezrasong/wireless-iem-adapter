@@ -40,10 +40,10 @@ for card in ['receiver','transmitter']:
         if probe:
             assert all(s not in symbols for s in ('apply_rx','configure_i2s','next_dma','render_frame'))
             assert symbols['report'][1]==96076 and symbols['permit'][1]==symbols['run_id'][1]==4
-        for sym in (['permit','run_id','report'] if probe else [])+['logbook']+(['capture','captured'] if local and tx else [])+(['trace_data','trace_start','trace_done'] if trace else []):
+        for sym in (['permit','run_id','report'] if probe else [])+['logbook']+(['capture','captured'] if local and tx else [])+(['trace_data','trace_start','trace_done','trace_count'] if trace else []):
             addr,count=symbols[sym]
             assert 0x20000000<=addr and addr+count<=0x2001e000
-            if sym=='trace_data':assert count==65536
+            if sym=='trace_data':assert count==98304
             if sym=='capture':assert count==16384
             images.append([path.as_posix(),sha256(raw).hexdigest(),identity,frames,'XIAO' if xiao else 'A5','probe' if probe else 'local' if local else 'RF',trace,hex(addr),count,sym])
 with open(root/'images.csv','w',newline='') as f:csv.writer(f).writerows(images)

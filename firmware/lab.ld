@@ -13,5 +13,6 @@ SECTIONS {
  _load = LOADADDR(.data);
  .bss (NOLOAD) : { _bss = .; *(.bss*) *(COMMON) . = ALIGN(4); _end = .; } > RAM
  _stack = ORIGIN(RAM) + LENGTH(RAM);
+ ASSERT(((ABSOLUTE(_load) | ABSOLUTE(_data) | ABSOLUTE(_edata) | ABSOLUTE(_bss) | ABSOLUTE(_end)) & 3) == 0, "reset needs word alignment")
  ASSERT(_end + 8192 < _stack, "stack reserve")
 }

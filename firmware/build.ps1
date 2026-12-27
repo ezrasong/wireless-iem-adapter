@@ -21,6 +21,7 @@ if($Calibration){
     $defines+=$fit.Split(" ")
 }
 $out='firmware/build'
+if($LocalOnly -and $Trace){throw 'DMA trace requires RF profile'}
 if($LocalOnly -and !$Xiao){throw 'Use LocalOnly with Xiao'}
 if($Probe){
     if(!$Xiao -or $LocalOnly -or $Trace -or $Calibration){throw 'Probe requires Xiao only, plus slot selection'}
@@ -40,6 +41,6 @@ if($MidSlot){$defines+='-DMID_SLOT'}
 if($LongSlot){$defines+='-DLONG_SLOT'}
 foreach($b in 'receiver','transmitter'){
     $desktop=[int]($b -eq 'transmitter')
-    & $Zig cc @defines -target thumb-freestanding-eabihf -mcpu=cortex_m33+fp_armv8d16sp -O3 -ffreestanding -nostdlib -fno-builtin -ffunction-sections -fdata-sections "-Wl,--gc-sections" "-Wl,-T,firmware/lab.ld" "-I$MDK" "-I$MDK/nrf54l/nrf54l15" "-I$CMSIS" -DNRF54L15_XXAA -DNRF_APPLICATION "-DDESKTOP=$desktop" firmware/lab.c firmware/probe.c firmware/audio.c firmware/nrf54.c "$MDK/nrf54l/system_nrf54l.c" -o "$out/$b.elf"
+    & $Zig cc @defines -target thumb-freestanding-eabihf -mcpu=cortex_m33+fp_armv8d16sp -O3 -ffreestanding -nostdlib -fno-builtin -ffunction-sections -fdata-sections "-Wl,--gc-sections" "-Wl,-T,firmware/lab.ld" "-I$MDK" "-I$MDK/nrf54l/nrf54l15" "-I$CMSIS" -DNRF54L15_XXAA -DNRF_APPLICATION "-DDESKTOP=$desktop" firmware/reset.S firmware/lab.c firmware/probe.c firmware/audio.c firmware/nrf54.c "$MDK/nrf54l/system_nrf54l.c" -o "$out/$b.elf"
     if ($LASTEXITCODE -ne 0) {throw "Cross-build failed $b"}
 }

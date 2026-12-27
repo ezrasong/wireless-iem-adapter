@@ -62,12 +62,12 @@ static Receiver rx;
 static uint8_t wire[WIRE] __attribute__((aligned(4)));
 static uint32_t dma[2][FRAMES];
 static volatile int16_t sense __attribute__((aligned(4)));
-volatile struct {int32_t raw_code;uint32_t hfxo_cap,reset_reason,ms,slots,crc,missed,blocks,mv,failed,max_cycles,max_dma_lag_ticks,max_service_ticks,late_blocks,idle_wakes;uint16_t depth;Mode mode;} logbook;
+volatile struct {int32_t raw_code;uint32_t hfxo_cap,reset_reason,ms,slots,crc,missed,blocks,mv,failed,max_cycles,max_dma_lag_ticks,max_service_ticks,late_blocks,idle_wakes;uint16_t depth;Mode mode;uint32_t tx_end,tx_incomplete,max_setup_ticks;} logbook;
 #ifdef TRACE_DMA
 // Set trace_start=1 by debugger in a steady state. Freeze after 2048 blocks.
 // Dump exactly sizeof(trace_data) bytes from trace_data with SWD after trace_done.
-typedef struct { uint32_t boundary,lag,service,slots,missed,crc,state,depth; } Trace;
-_Static_assert(sizeof(Trace)==32,"trace layout");
+typedef struct { uint32_t boundary,lag,service,slots,missed,crc,state,depth,end_or_lost,setup_or_rejected,format,pair; } Trace;
+_Static_assert(sizeof(Trace)==48,"trace layout");
 volatile Trace trace_data[2048];
 volatile unsigned trace_start,trace_done,trace_count;
 #endif
@@ -76,9 +76,9 @@ extern void configure_radio(void);
 extern void configure_i2s(bool);
 extern bool arm_slot(bool,uint8_t*,uint16_t,uint32_t);
 extern void next_dma(bool,uint32_t*,unsigned);
-extern uint32_t _stack,_load,_data,_edata,_bss,_end;
+extern uint32_t _stack;
 void boot(void);
-void _start(void) __attribute__((alias("boot")));
+
 static void trip(void){
 #ifdef BARE_PROBE
     drive(SWITCH_PWR,false);
@@ -136,16 +136,16 @@ static void sample(void){
     ADC->RESULT.PTR=(uint32_t)&sense;ADC->RESULT.MAXCNT=2;
     ADC->EVENTS_STARTED=ADC->EVENTS_END=0;ADC->TASKS_START=1;
 }
-void boot(void){
-    uint32_t *src=&_load;
-    for(uint32_t *p=&_data;p<&_edata;)*p++=*src++;
-    for(uint32_t *p=&_bss;p<&_end;)*p++=0;
+// Integer-only reset.S has prepared RAM and allowed FPU access before C entry.
+void app_start(void){
+    // The MDK may discard other flags if a cumulative pin-reset flag is present.
+    // Keep raw flags for diagnostics and err on the side of inhibition on DOG.
+    logbook.reset_reason=NRF_RESET_S->RESETREAS;
     SystemInit();SystemCoreClockUpdate();
     unsigned mhz=SystemCoreClock/1000000u;
     if(mhz!=64&&mhz!=128)trip();
-    logbook.reset_reason=NRF_RESET_S->RESETREAS;
     uint32_t dog=logbook.reset_reason&(RESET_RESETREAS_DOG0_Msk|RESET_RESETREAS_DOG1_Msk);
-    NRF_RESET_S->RESETREAS=dog;
+    NRF_RESET_S->RESETREAS=logbook.reset_reason; // acknowledge sampled W1C bits
 #ifndef BARE_PROBE
     if(!DESKTOP){
 #ifndef XIAO_BENCH
@@ -197,6 +197,7 @@ void boot(void){
     unsigned phase=0,prev=SysTick->VAL,ms=0,frac=0,age=0,adc_age=0;
     Key key={0};
     bool measuring=false;
+    bool tx_pending=false,canceling=false;
     bool first=true,enabled=false,stream=!dog,waiting=false;
 #ifdef XIAO_BENCH
     stream=false;
@@ -265,7 +266,9 @@ void boot(void){
 #else
             if(waiting&&R->EVENTS_DISABLED){
                 waiting=false;
-                if(scan&&R->EVENTS_END){
+                bool canceled=canceling;canceling=false;
+                if(!canceled&&scan&&R->EVENTS_END){
+                    __DMB();
                     if(R->CRCSTATUS){
                         if(receive(&rx,ms,wire,WIRE,true)){logbook.slots++;seq=rx.expect;arrival_clock=T->CC[0];expected_end=arrival_clock+period_ticks;}
                         else if(!rx.locked)phase+=16;
@@ -276,9 +279,9 @@ void boot(void){
             // Give END four us of lateness and don't race PHYEND->DISABLED.
             if(waiting&&rx.locked)T->TASKS_CAPTURE[3]=1;
             bool late=waiting&&(rx.locked?(int32_t)(T->CC[3]-expected_end)>64:age>SCAN_US*mhz);
-            if(waiting&&(!scan||late)&&!R->EVENTS_END&&!R->EVENTS_DISABLED){
+            if(waiting&&!canceling&&(!scan||late)&&!R->EVENTS_END&&!R->EVENTS_DISABLED){
                 if(rx.locked){seq++;expected_end+=period_ticks;}else phase+=16;
-                R->TASKS_DISABLE=1;age=0;logbook.missed++;
+                canceling=true;R->TASKS_DISABLE=1;age=0;logbook.missed++;
             }
             if(scan&&!waiting&&!R->STATE){
                 waiting=arm_slot(false,wire,rx.locked?seq:(uint16_t)phase,rx.id);age=0;
@@ -292,11 +295,28 @@ void boot(void){
         if(!enabled||!(DESKTOP?I->EVENTS_RXPTRUPD:I->EVENTS_TXPTRUPD))continue;
         last_dma=ms;
 #ifndef LOCAL_ONLY
-        if(DESKTOP)R->SUBSCRIBE_TXEN=0;
+        if(DESKTOP){
+            R->SUBSCRIBE_TXEN=0;
+            // Count previous events before arm_slot clears them for the next transfer.
+            bool tx_finished=tx_pending && R->EVENTS_DISABLED && R->EVENTS_END;
+            if(tx_pending){
+                if(tx_finished)logbook.tx_end++;
+                else {logbook.tx_incomplete++;logbook.missed++;}
+                tx_pending=false;
+            }
+#ifdef TRACE_DMA
+            // Finalize the preceding trace row, including the last slot, one boundary later.
+            if(trace_count&&!trace_done){
+                trace_data[trace_count-1].depth=tx_finished;
+                trace_data[trace_count-1].end_or_lost=logbook.tx_end;
+                if(trace_count==2048){__DMB();trace_done=1;trace_start=0;}
+            }
+#endif
+        }
 #endif
         I->EVENTS_RXPTRUPD=0;I->EVENTS_TXPTRUPD=0;
         unsigned before=SysTick->VAL;
-        uint32_t boundary=T->CC[1];
+        uint32_t boundary=T->CC[1],setup_ticks=0;
         T->TASKS_CAPTURE[3]=1;uint32_t lag=T->CC[3]-boundary;
         if(!first){
             if(DESKTOP){
@@ -309,10 +329,17 @@ void boot(void){
 #else
                 Stereo input[FRAMES];
                 for(int i=0;i<FRAMES;i++)input[i]=(Stereo){(int16_t)dma[bank][i],(int16_t)(dma[bank][i]>>16)};
-                if(stream&&ms>2500&&!R->STATE){
-                    tx_encode(wire,PAIR_ID,seq,input);
-                    if(arm_slot(true,wire,seq,PAIR_ID))logbook.slots++;else logbook.missed++;
-                }else logbook.missed++;
+                if(stream&&ms>2500){
+                    if(!R->STATE){
+                        tx_encode(wire,PAIR_ID,seq,input);
+                        __DMB();
+                        tx_pending=arm_slot(true,wire,seq,PAIR_ID);
+                        // Conservative bound includes return from arm_slot and peripheral write completion.
+                        __DSB();T->TASKS_CAPTURE[3]=1;setup_ticks=T->CC[3]-boundary;
+                        if(setup_ticks>logbook.max_setup_ticks)logbook.max_setup_ticks=setup_ticks;
+                    }
+                    if(tx_pending)logbook.slots++;else logbook.missed++;
+                }
                 seq++;
 #endif
             }else{
@@ -328,10 +355,12 @@ void boot(void){
         if(lag>logbook.max_dma_lag_ticks)logbook.max_dma_lag_ticks=lag;
         if(service>logbook.max_service_ticks)logbook.max_service_ticks=service;
 #ifdef TRACE_DMA
-        if(trace_start&&!trace_done){
+        if(trace_start&&!trace_done&&trace_count<2048){
             trace_data[trace_count]=(Trace){boundary,lag,service,logbook.slots,logbook.missed,logbook.crc,
-                DESKTOP?(unsigned)stream:(unsigned)rx.mode,DESKTOP?0:(uint16_t)(rx.wr-rx.rd)};
-            if(++trace_count==2048){trace_done=1;trace_start=0;}
+                DESKTOP?(unsigned)stream:(unsigned)rx.mode,DESKTOP?0:(uint16_t)(rx.wr-rx.rd),
+                DESKTOP?logbook.tx_end:rx.lost,DESKTOP?setup_ticks:rx.rejected+rx.late,
+                0x49390000u|(DESKTOP<<8)|FRAMES,PAIR_ID};
+            if(++trace_count==2048&&!DESKTOP){__DMB();trace_done=1;trace_start=0;}
         }
 #endif
         if(service>=(DESKTOP?period_ticks:1344u)||boundary!=T->CC[1]){

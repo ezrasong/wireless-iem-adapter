@@ -36,6 +36,7 @@ python testing\series8.py || exit /b 1
 python simulation\budget.py || exit /b 1
 python simulation\power_screen.py || exit /b 1
 python testing\dma_trace.py --self-test || exit /b 1
+python testing\arm_reset.py || exit /b 1
 python simulation\tail.py || exit /b 1
 python simulation\charger.py || exit /b 1
 cl /std:c11 /O2 /nologo /DMID_SLOT /DQUEUE_CONTROL firmware\phase_test.c firmware\audio.c /Fo.tools\ /Fe.tools\queue_control.exe || exit /b 1
