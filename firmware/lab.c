@@ -24,7 +24,7 @@ volatile uint32_t capture[4096],captured;
 __attribute__((section(".identity"),used))
 const uint32_t personality[]={
 #ifdef BARE_PROBE
-    0x49454d37u,
+    0x49454d38u,
 #else
     0x49454d36u,
 #endif

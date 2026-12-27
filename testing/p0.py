@@ -30,7 +30,7 @@ for card in ['receiver','transmitter']:
         stack,entry=unpack_from('<II',body(v))
         assert stack==0x20020000 and entry==unpack_from('<I',raw,24)[0] and entry&1
         pins=[42,43,39,36,65,68,38,66,37] if xiao else [42,43,44,46,34,35,38,45,37]
-        assert list(unpack_from('<16I',body(sections['.identity'])))==[0x49454d37 if probe else 0x49454d36,identity,tx,frames,xiao,local,trace,*pins]
+        assert list(unpack_from('<16I',body(sections['.identity'])))==[0x49454d38 if probe else 0x49454d36,identity,tx,frames,xiao,local,trace,*pins]
         table=sections['.symtab'];symbols={}
         for o in range(0,len(body(table)),16):
             name,addr,count=unpack_from('<III',body(table),o)
@@ -39,8 +39,8 @@ for card in ['receiver','transmitter']:
         assert ('trace_data' in symbols)==trace and ('capture' in symbols)==(local and tx)
         if probe:
             assert all(s not in symbols for s in ('apply_rx','configure_i2s','next_dma','render_frame'))
-            assert symbols['report'][1]==65580 and symbols['permit'][1]==4
-        for sym in (['permit','report'] if probe else [])+['logbook']+(['capture','captured'] if local and tx else [])+(['trace_data','trace_start','trace_done'] if trace else []):
+            assert symbols['report'][1]==96076 and symbols['permit'][1]==symbols['run_id'][1]==4
+        for sym in (['permit','run_id','report'] if probe else [])+['logbook']+(['capture','captured'] if local and tx else [])+(['trace_data','trace_start','trace_done'] if trace else []):
             addr,count=symbols[sym]
             assert 0x20000000<=addr and addr+count<=0x2001e000
             if sym=='trace_data':assert count==65536

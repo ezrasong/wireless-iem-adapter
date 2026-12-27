@@ -29,6 +29,10 @@ python simulation\radio_margin.py || exit /b 1
 python simulation\output_path.py || exit /b 1
 python simulation\output_path.py bench || exit /b 1
 python simulation\guard.py || exit /b 1
+python simulation\guard8.py || exit /b 1
+python testing\dc8.py || exit /b 1
+python testing\screen8.py || exit /b 1
+python testing\series8.py || exit /b 1
 python simulation\budget.py || exit /b 1
 python simulation\power_screen.py || exit /b 1
 python testing\dma_trace.py --self-test || exit /b 1
