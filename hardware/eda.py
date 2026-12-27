@@ -2,10 +2,13 @@
 import pcbnew as k,os,sys,math,subprocess
 from design import *
 lib=Path(os.environ.get('KICAD10_FOOTPRINT_DIR',Path(sys.executable).parents[1]/'share/kicad/footprints'))
-local=Path('hardware/libraries/A5.pretty');local.mkdir(exist_ok=True)
+bench='bench' in sys.argv
+rev='A6' if bench else 'A5'
+local=Path('hardware/libraries',rev+'.pretty');local.mkdir(exist_ok=True)
 # KiCad library jack extends past the edge. Keep the body silk on-board.
 import re
 jack=next((lib/'Connector_Audio.pretty').glob('Jack_3.5mm_Korean*')).read_text(encoding='utf8')
+if bench:jack=jack.replace('(size 1.6 1.6)','(size 1 1)').replace('(drill 1.6)','(drill 1)')
 jack=re.sub(r'(?ms)^\t\(fp_line\n.*?^\t\)\n',lambda m:'' if 'F.SilkS' in m[0] and '-8.47' in m[0] else m[0],jack)
 jack=re.sub(r'\$\{KICAD10_3DMODEL_DIR\}/Connector_Audio.3dshapes/.*?\.step','${KIPRJMOD}/../libraries/PJ320D_trim.step',jack)
 (local/'PJ320D_trim.kicad_mod').write_text(jack.replace('(footprint "Jack_3.5mm_KoreanHropartsElec_PJ-320D-4A_Horizontal"','(footprint "PJ320D_trim"'),encoding='utf8')
@@ -46,6 +49,7 @@ custom('DYY0014A',[(x*1.5,j*.5,1.05,.30) for x in [-1,1] for j in (range(-3,4) i
 custom('DCU0008A',[(x*1.55,j*.5,.85,.30) for x in [-1,1] for j in ([-1.5,-.5,.5,1.5] if x<0 else [1.5,.5,-.5,-1.5])],2.3,2)
 custom('TSON4',[(-.75,.75,.4,.6),(.75,.75,.4,.6),(.5125,-.575,.6,.95),(-.5125,-.575,.6,.95)],1.95,1.8)
 custom('DRC0010J',[(s*1.4,j*.5,.6,.24) for s in [-1,1] for j in (range(-2,3) if s<0 else range(2,-3,-1))]+[(0,0,1.65,2.4)],3,3)
+if bench:custom('ECS3225',[(x*1.365,y*.895,.85,1.09) for x,y in [(-1,1),(1,1),(1,-1),(-1,-1)]],3.2,2.5)
 def symbol(p):
     ref=p['ref']; pins=list(p['nets']); n=len(pins); simple=ref[0] in 'RC'
     name='A5:'+ref
@@ -82,7 +86,7 @@ def schematic(board,items,path):
     root=uid(board); syms=''; content=''; y=25.4;x=38.1
     def note(x,y,s,size=1.6):
         return f'(text "{s}" (exclude_from_sim no)(at {x} {y} 0)(effects(font(size {size} {size}))(justify left bottom)))'
-    rx=board=='receiver'
+    rx=board in ('receiver','bench_rx')
     groups=[
         ('01   RADIO + CONTROL','U1 C1 C2 SW1 D6 R3'),
         ('02   TYPE C + ESD','J1 R1 R2 D1 D2 D3 U2 C3 C4'),
@@ -94,6 +98,12 @@ def schematic(board,items,path):
     if rx:
         groups += [('08   PEAK + DC TRIP','U8 U10 C30 C31 C32 C33 R22 R23 R24 R25 R26 R27 R28 R29 R30 R31 R32 R33 R34 R35'),
                    ('09   INTERLOCK','U9 U11 C34 C35 R36 R37 R38 R39 R40 R41 R42 K1 K2')]
+    if bench:
+        groups[0]=('01   XIAO HARNESS','J4')
+        groups[1]=('02   DECOUPLING','C3 C4') if rx else ('02   LAB INPUT','J1 C3 C4')
+        if rx:
+            groups[2]=('03   SIMULATOR','J3 R18 R19 C24')
+            groups[1]=('02   CAPS + BLEEDS','C3 C4 R46 R47 R48')
     order=[]
     for i,(title,refs) in enumerate(groups):
         content+=note(17+i*62.23,29,title,2.2)
@@ -123,6 +133,7 @@ def schematic(board,items,path):
         y+=h+(6.35 if col==7 else 8.89)
     # Physical supply sources at connectors and U7. Mark net drivers explicitly.
     power=['GND','VBUS']+(['SYS','BAT'] if board=='receiver' else [])
+    if bench:power=['GND','V33','BAT' if rx else 'VBUS']
     syms+='(symbol "A5:FEED"(pin_numbers hide)(pin_names hide)(in_bom no)(on_board no)(property "Reference" "#FLG"(at 0 0 0)(effects(font(size 1 1)) hide))(property "Value" "FEED"(at 0 2.54 0)(effects(font(size 1 1))))(symbol "FEED_1_1"(pin power_out line(at 0 0 0)(length 2.54)(name "feed"(effects(font(size 1 1))))(number "1"(effects(font(size 1 1)))))))'
     for i,n in enumerate(power):
         fx=304.8+i*38.1
@@ -135,15 +146,22 @@ def schematic(board,items,path):
     (path/'A5.kicad_sym').write_text('(kicad_symbol_lib(version 20241209)(generator "kicad_symbol_editor")'+syms.replace('(symbol "A5:','(symbol "')+')')
     (path/'sym-lib-table').write_text('(sym_lib_table\n (version 7)\n (lib (name "A5")(type "KiCad")(uri "${KIPRJMOD}/A5.kicad_sym")(options "")(descr ""))\n)\n')
     (path/(board+'.kicad_sch')).write_text(f'(kicad_sch(version 20250114)(generator "eeschema")(uuid "{root}")(paper "A2")(title_block(title "A5   /   {board.upper()}     •     ENGINEERING HOLD")(rev "A5.0"))(lib_symbols {syms})'+content+f'(sheet_instances(path "/"(page "1"))))',encoding='utf8')
+    if bench:
+        for file in ['A5.kicad_sym','sym-lib-table',board+'.kicad_sch']:
+            q=path/file
+            s=q.read_text(encoding='utf8').replace('A5','A6').replace('U1 Ezurio host land geometry. Verify module, mating TRS contacts, clocking and RF approval before use.', 'External XIAO V1.2 via J4. Lab supplies only. No cell or earphones. See A6 wiring.')
+            (path/file.replace('A5','A6')).write_text(s,encoding='utf8')
+            if file=='A5.kicad_sym':q.unlink()
 def build(board):
-    path=Path('hardware')/board; items=parts(board=='receiver')
+    path=Path('hardware')/board; items=bench_parts(board=='bench_rx') if bench else parts(board=='receiver')
     schematic(board,items,path)
     rules=dict(min_clearance=.13,min_track_width=.13,min_via_diameter=.45,min_through_hole_diameter=.2,min_hole_clearance=.2,min_copper_edge_clearance=.3)
     (path/(board+'.kicad_pro')).write_text(json.dumps(dict(board=dict(design_settings=dict(rules=rules)),net_settings=dict(classes=[dict(name='Default',clearance=.13,track_width=.2,via_diameter=.45,via_drill=.2)])),indent=2))
     (path/'fp-lib-table').write_text('(fp_lib_table\n (version 7)\n (lib (name "A5")(type "KiCad")(uri "${KIPRJMOD}/../libraries/A5.pretty")(options "")(descr ""))\n)\n')
     tbl=path/'fp-lib-table'
-    entries=''.join('(lib (name "'+l+'") (type "KiCad") (uri "${KICAD10_FOOTPRINT_DIR}/'+l+'.pretty") (options "") (descr ""))\n' for l in sorted({p['fp'].split(':')[0] for p in items}-{'A5'}))
+    entries=''.join('(lib (name "'+l+'") (type "KiCad") (uri "${KICAD10_FOOTPRINT_DIR}/'+l+'.pretty") (options "") (descr ""))\n' for l in sorted({p['fp'].split(':')[0] for p in items}-{rev}))
     tbl.write_text(tbl.read_text().rstrip()[:-1]+'\n'+entries+')\n')
+    if bench:tbl.write_text(tbl.read_text().replace('A5','A6'))
     b=k.BOARD();b.SetCopperLayerCount(4)
     mm=k.FromMM
     def v(x,y):return k.VECTOR2I(mm(x+80),mm(y+50))
@@ -153,11 +171,11 @@ def build(board):
     padfile=open(path/'pads.txt','w')
     for p in items:
         l,key=p['fp'].split(':')
-        f=k.FootprintLoad(str(local if l=='A5' else lib/(l+'.pretty')),key)
+        f=k.FootprintLoad(str(local if l==rev else lib/(l+'.pretty')),key)
         assert f,key
         f.SetFPIDAsString(p['fp']);f.SetReference(p['ref']);f.SetValue(p['value'])
         f.SetPosition(v(p['x'],p['y']));f.SetOrientationDegrees(p['angle'])
-        if p['ref']=='J3':f.Models().clear()
+        if bench and p['ref'] in ['J1','J3','J4']:f.Models().clear()
         f.Reference().SetVisible(False);f.Value().SetVisible(False)
         ids=k.KIID_PATH();ids.push_back(k.KIID(uid(board)));ids.push_back(k.KIID(p['id']));f.SetPath(ids)
         b.Add(f)
@@ -178,13 +196,16 @@ def build(board):
         z.Outline().NewOutline()
         for x,y in [(0,0),(42,0),(42,50),(0,50)]:z.Outline().Append(v(x,y))
         b.Add(z)
-    for l in [k.F_Cu,k.In1_Cu,k.In2_Cu,k.B_Cu]:
+    for l in ([] if bench else [k.F_Cu,k.In1_Cu,k.In2_Cu,k.B_Cu]):
         z=k.ZONE(b);z.SetLayer(l);z.SetIsRuleArea(True);z.SetDoNotAllowTracks(True);z.SetDoNotAllowVias(True);z.SetDoNotAllowZoneFills(True);z.SetDoNotAllowPads(True);z.SetDoNotAllowFootprints(False)
         z.Outline().NewOutline()
         extra=.15 if l in [k.In1_Cu,k.In2_Cu] else 0.
         for x,y in [(-1,-1),(24.5+extra,-1),(24.5+extra,5+extra),(-1,5+extra)]:z.Outline().Append(v(x,y))
         b.Add(z)
-    t=k.PCB_TEXT(b);t.SetText('A5  /  '+board.upper()+'     LAB ONLY');t.SetTextSize(k.VECTOR2I(mm(.85),mm(.85)));t.SetTextThickness(mm(.13));t.SetMirrored(True);t.SetLayer(k.B_SilkS);t.SetPosition(v(21,20));b.Add(t)
+    t=k.PCB_TEXT(b);t.SetText(rev+'  /  '+board.upper()+'     LAB ONLY');t.SetTextSize(k.VECTOR2I(mm(.85),mm(.85)));t.SetTextThickness(mm(.13));t.SetMirrored(True);t.SetLayer(k.B_SilkS);t.SetPosition(v(21,15 if bench else 20));b.Add(t)
+    if bench:
+        for x,y,label in [(7.6,4.95,'1'),(7.6,2.41,'2'),(30.9,4.95,'15'),(30.9,2.41,'16'),(4.8,6.3,'J4'),(21,10,'DUMMY LOAD ONLY')]+([(5.5,24,'SIM+'),(5.5,28,'GND')] if board=='bench_rx' else [(3.5,12.5,'+5V'),(6.04,17.6,'GND')]):
+            m=k.PCB_TEXT(b);m.SetText(label);m.SetLayer(k.F_SilkS);m.SetTextSize(k.VECTOR2I(mm(.82),mm(.82)));m.SetTextThickness(mm(.12));m.SetPosition(v(x,y));b.Add(m)
     if 'route' in sys.argv:
         subprocess.run([str(Path('.tools/router.exe').resolve()),str(path)],check=True)
         for row in (path/'routes.txt').read_text().splitlines():
@@ -195,4 +216,4 @@ def build(board):
                 o=k.PCB_TRACK(b);o.SetStart(v(x,y));o.SetEnd(v(X,Y));o.SetLayer(k.F_Cu if layer=='0' else k.In2_Cu if layer=='3' else k.B_Cu);o.SetWidth(mm(width))
             o.SetNet(nets[name]);b.Add(o)
     k.ZONE_FILLER(b).Fill(b.Zones());k.SaveBoard(str(path/(board+'.kicad_pcb')),b)
-for name in ['receiver','transmitter']:build(name)
+for name in (['bench_rx','bench_tx'] if bench else ['receiver','transmitter']):build(name)

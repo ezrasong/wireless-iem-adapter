@@ -94,6 +94,7 @@ int main(int argc,char**argv){
   int x=dx(p),y=dy(p);
   if(x<9||y<10||x>831||y>991)blocked[p]=blocked[p+A]=blocked[p+2*A]=-1;
   if(x<13||y<16||x>827||y>987)via[p]=-1;
+  if(dir.find("bench")!=string::npos)continue;
   if(x<498&&y<109)via[p]=-1;
   if(x<495&&y<104)blocked[p]=blocked[p+A]=blocked[p+2*A]=-1;
   if(x>313&&x<527&&y<287)via[p]=-1;

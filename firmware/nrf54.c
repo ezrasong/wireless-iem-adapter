@@ -7,12 +7,17 @@
 #include "nrf54l15_global.h"
 #define I NRF_I2S20_S
 #define R NRF_RADIO_S
-#define P NRF_P1_S
+#include "pins.h"
 #define T NRF_TIMER20_S
 // Independent hardware captures in shared 16 MHz time; PPIB bridges radio and peripheral domains.
 void configure_timing(bool desktop){
     T->MODE=TIMER_MODE_MODE_Timer;T->BITMODE=TIMER_BITMODE_BITMODE_32Bit;
     T->PRESCALER=0;T->TASKS_CLEAR=1;
+#ifdef LOCAL_ONLY
+    if(desktop)I->PUBLISH_RXPTRUPD=I2S_PUBLISH_RXPTRUPD_EN_Msk|1;
+    else I->PUBLISH_TXPTRUPD=I2S_PUBLISH_TXPTRUPD_EN_Msk|1;
+    NRF_DPPIC20_S->CHENSET=2;
+#else
     if(desktop){
         I->PUBLISH_RXPTRUPD=I2S_PUBLISH_RXPTRUPD_EN_Msk|1;
         T->PUBLISH_COMPARE[2]=TIMER_PUBLISH_COMPARE_EN_Msk;
@@ -25,24 +30,21 @@ void configure_timing(bool desktop){
         NRF_PPIB21_S->PUBLISH_RECEIVE[0]=PPIB_PUBLISH_RECEIVE_EN_Msk;
         T->SUBSCRIBE_CAPTURE[0]=TIMER_SUBSCRIBE_CAPTURE_EN_Msk;
     }
-    T->SUBSCRIBE_CAPTURE[1]=TIMER_SUBSCRIBE_CAPTURE_EN_Msk|1;
     NRF_DPPIC10_S->CHENSET=1;NRF_DPPIC20_S->CHENSET=3;
+#endif
+    T->SUBSCRIBE_CAPTURE[1]=TIMER_SUBSCRIBE_CAPTURE_EN_Msk|1;
     T->TASKS_START=1;
 }
-static void drive(unsigned pin,bool high){
-    if(high)P->OUTSET=1u<<pin;else P->OUTCLR=1u<<pin;
-    P->DIRSET=1u<<pin;
-}
 void apply_rx(const Receiver *s,unsigned pwm_phase){
-    P->PIN_CNF[3]=0;
-    if(!s->arm)drive(2,false);
-    if(!s->amp)drive(6,false);
-    if(!s->unmute)drive(13,false);
-    drive(5,s->power);
-    if(s->unmute&&s->power)drive(13,true);
-    if(s->amp&&s->unmute&&s->power)drive(6,true);
-    if(s->arm&&s->amp&&s->unmute&&s->power)drive(2,true);
-    drive(4,pwm_phase<s->led);
+    bool unmute=s->unmute&&s->power,amp=s->amp&&unmute,arm=s->arm&&amp;
+    if(!arm)drive(ARM_PIN,false);
+    if(!amp)drive(AMP_PIN,false);
+    if(!unmute)drive(XSMT_PIN,false);
+    drive(VA_PIN,s->power);
+    if(unmute)drive(XSMT_PIN,true);
+    if(amp)drive(AMP_PIN,true);
+    if(arm)drive(ARM_PIN,true);
+    drive(LED_PIN,(pwm_phase<s->led)!=LED_LOW);
 }
 void configure_i2s(bool desktop){
     I->ENABLE=0;
@@ -53,10 +55,12 @@ void configure_i2s(bool desktop){
     I->CONFIG.SWIDTH=desktop?I2S_CONFIG_SWIDTH_SWIDTH_16BitIn32:I2S_CONFIG_SWIDTH_SWIDTH_16Bit;
     I->CONFIG.FORMAT=I2S_CONFIG_FORMAT_FORMAT_I2S;
     I->CONFIG.ALIGN=0;I->CONFIG.CHANNELS=0;
-    I->PSEL.MCK=0x80000000u;I->PSEL.SCK=32+11;I->PSEL.LRCK=32+12;
-    I->PSEL.SDIN=desktop?42:0x80000000u;I->PSEL.SDOUT=desktop?0x80000000u:42;
-    for(unsigned n=10;n<=12;n++){
-        if(desktop)P->PIN_CNF[n]=0;else drive(n,false);
+    I->PSEL.MCK=0x80000000u;I->PSEL.SCK=BCLK_PIN;I->PSEL.LRCK=LRCLK_PIN;
+    I->PSEL.SDIN=desktop?DATA_PIN:0x80000000u;I->PSEL.SDOUT=desktop?0x80000000u:DATA_PIN;
+    const unsigned bus[]={BCLK_PIN,LRCLK_PIN,DATA_PIN};
+    for(unsigned j=0;j<3;j++){
+        unsigned n=bus[j];
+        if(desktop)PORT(n)->PIN_CNF[n&31]=0;else drive(n,false);
     }
     I->ENABLE=1;
 }
@@ -66,6 +70,7 @@ void next_dma(bool desktop,uint32_t *buffer,unsigned words){
     if(desktop)I->RXD.PTR=(uint32_t)buffer;
     else I->TXD.PTR=(uint32_t)buffer;
 }
+#ifndef LOCAL_ONLY
 void configure_radio(void){
     R->MODE=RADIO_MODE_MODE_Nrf_4Mbit_0BT6;
     R->TXPOWER=RADIO_TXPOWER_TXPOWER_0dBm;
@@ -93,3 +98,4 @@ bool arm_slot(bool desktop,uint8_t *buf,uint16_t seq,uint32_t id){
     }else R->TASKS_RXEN=1;
     return true;
 }
+#endif

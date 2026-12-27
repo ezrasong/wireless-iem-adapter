@@ -5,7 +5,13 @@
 #include "audio.h"
 #define I NRF_I2S20_S
 #define R NRF_RADIO_S
-#define P NRF_P1_S
+#include "pins.h"
+#include "fixture.h"
+#ifdef LOCAL_ONLY
+#if DESKTOP
+volatile uint32_t capture[4096],captured;
+#endif
+#endif
 #define ADC NRF_SAADC_S
 #define X NRF_CLOCK_S
 #ifndef DESKTOP
@@ -14,6 +20,27 @@
 #ifndef PAIR_ID
 #error Build both ends with the same nonzero PAIR_ID
 #endif
+// Machine-readable personality in its own read-only ELF section.
+__attribute__((section(".identity"),used))
+const uint32_t personality[]={
+    0x49454d36u,PAIR_ID,DESKTOP,FRAMES,
+#ifdef XIAO_BENCH
+    1,
+#else
+    0,
+#endif
+#ifdef LOCAL_ONLY
+    1,
+#else
+    0,
+#endif
+#ifdef TRACE_DMA
+    1,
+#else
+    0,
+#endif
+    DATA_PIN,BCLK_PIN,LRCLK_PIN,SENSE_PIN,ARM_PIN,LINK_PIN,AMP_PIN,XSMT_PIN,VA_PIN
+};
 #define T NRF_TIMER20_S
 #define W NRF_WDT30_S
 extern void configure_timing(bool desktop);
@@ -30,7 +57,7 @@ static Receiver rx;
 static uint8_t wire[WIRE] __attribute__((aligned(4)));
 static uint32_t dma[2][FRAMES];
 static volatile int16_t sense __attribute__((aligned(4)));
-volatile struct {int32_t raw_code;uint32_t reset_reason,ms,slots,crc,missed,blocks,mv,failed,max_cycles,max_dma_lag_ticks,max_service_ticks,late_blocks,idle_wakes;uint16_t depth;Mode mode;} logbook;
+volatile struct {int32_t raw_code;uint32_t hfxo_cap,reset_reason,ms,slots,crc,missed,blocks,mv,failed,max_cycles,max_dma_lag_ticks,max_service_ticks,late_blocks,idle_wakes;uint16_t depth;Mode mode;} logbook;
 #ifdef TRACE_DMA
 // Set trace_start=1 by debugger in a steady state. Freeze after 2048 blocks.
 // Dump exactly sizeof(trace_data) bytes from trace_data with SWD after trace_done.
@@ -48,7 +75,16 @@ extern uint32_t _stack,_load,_data,_edata,_bss,_end;
 void boot(void);
 void _start(void) __attribute__((alias("boot")));
 static void trip(void){
-    if(!DESKTOP){P->OUTCLR=(1<<2)|(1<<6)|(1<<13)|(1<<5);P->DIRSET=(1<<2)|(1<<6)|(1<<13)|(1<<5);}
+    if(!DESKTOP){
+        silence();
+        I->ENABLE=0;
+        drive(DATA_PIN,false);drive(LRCLK_PIN,false);drive(BCLK_PIN,false);
+        drive(VA_PIN,false);
+    }
+#ifndef LOCAL_ONLY
+    R->SUBSCRIBE_TXEN=0;
+    if(R->STATE)R->TASKS_DISABLE=1;
+#endif
     logbook.failed++;
     for(;;)__WFE();
 }
@@ -85,7 +121,7 @@ static unsigned idle_wait(unsigned mhz,unsigned *prev){
     return ticks*(mhz/16);
 }
 static void sample(void){
-    ADC->CH[0].PSELP=(SAADC_CH_PSELP_CONNECT_AnalogInput<<SAADC_CH_PSELP_CONNECT_Pos)|(1u<<SAADC_CH_PSELP_PORT_Pos)|14;
+    ADC->CH[0].PSELP=(SAADC_CH_PSELP_CONNECT_AnalogInput<<SAADC_CH_PSELP_CONNECT_Pos)|(1u<<SAADC_CH_PSELP_PORT_Pos)|(SENSE_PIN&31);
     ADC->CH[0].CONFIG=(SAADC_CH_CONFIG_GAIN_Gain2_6<<SAADC_CH_CONFIG_GAIN_Pos)|(200u<<SAADC_CH_CONFIG_TACQ_Pos)|(4u<<SAADC_CH_CONFIG_TCONV_Pos);
     ADC->RESOLUTION=SAADC_RESOLUTION_VAL_12bit;ADC->ENABLE=1;
     ADC->RESULT.PTR=(uint32_t)&sense;ADC->RESULT.MAXCNT=2;
@@ -102,25 +138,56 @@ void boot(void){
     uint32_t dog=logbook.reset_reason&(RESET_RESETREAS_DOG0_Msk|RESET_RESETREAS_DOG1_Msk);
     NRF_RESET_S->RESETREAS=dog;
     if(!DESKTOP){
+#ifndef XIAO_BENCH
         // These two pins share the NFC pads. Select GPIO before driving ARM.
         NRF_NFCT_S->PADCONFIG=NFCT_PADCONFIG_ENABLE_Disabled<<NFCT_PADCONFIG_ENABLE_Pos;
         if(NRF_NFCT_S->PADCONFIG&NFCT_PADCONFIG_ENABLE_Msk)trip();
+#endif
+        PORT(LINK_PIN)->PIN_CNF[LINK_PIN&31]=0;
         init_rx(&rx,PAIR_ID,0);
+#ifdef XIAO_BENCH
+        rx.mode=OFF;
+#endif
         if(dog)rx.mode=FAULT;
         apply_rx(&rx,255);
     }
-    P->PIN_CNF[9]=GPIO_PIN_CNF_PULL_Pullup<<GPIO_PIN_CNF_PULL_Pos;
+#ifdef XIAO_BENCH
+    drive(SWITCH_CTL,false);
+#ifdef LOCAL_ONLY
+    drive(SWITCH_PWR,false);
+#else
+    drive(SWITCH_PWR,true);
+#endif
+#endif
+    PORT(KEY_PIN)->PIN_CNF[KEY_PIN&31]=GPIO_PIN_CNF_PULL_Pullup<<GPIO_PIN_CNF_PULL_Pos;
+#ifdef XIAO_BENCH
+    logbook.hfxo_cap=cap_code(NRF_FICR_NS->XOSC32MTRIM);
+    if(!logbook.hfxo_cap||logbook.hfxo_cap>63)trip();
+    NRF_OSCILLATORS_S->XOSC32M.CONFIG.INTCAP=logbook.hfxo_cap;
+#endif
     X->EVENTS_XOSTARTED=0;X->TASKS_XOSTART=1;
     unsigned timeout=4000000;
     while(!X->EVENTS_XOSTARTED)if(!--timeout)trip();
     SysTick->LOAD=0xffffff;SysTick->VAL=0;SysTick->CTRL=5;
-    configure_radio();configure_i2s(DESKTOP);configure_timing(DESKTOP);
+#ifndef LOCAL_ONLY
+    configure_radio();
+#endif
+    if(DESKTOP)configure_i2s(true);
+    configure_timing(DESKTOP);
     W->CRV=8192;W->RREN=1;W->CONFIG=WDT_CONFIG_SLEEP_Run;W->TASKS_START=1;
     const unsigned block=DESKTOP?FRAMES:4;
     unsigned powered_at=0,last_dma=0;
-    unsigned phase=0,prev=SysTick->VAL,ms=0,frac=0,age=0,adc_age=0,button=0;
+    unsigned phase=0,prev=SysTick->VAL,ms=0,frac=0,age=0,adc_age=0;
+    Key key={0};
     bool measuring=false;
     bool first=true,enabled=false,stream=!dog,waiting=false;
+#ifdef XIAO_BENCH
+    stream=false;
+#endif
+#ifdef LOCAL_ONLY
+    unsigned due=0,remainder=0;
+    bool generating=false;
+#endif
     unsigned bank=0,voltage=0,arrival_clock=0,expected_end=0;uint16_t seq=0;
     const unsigned period_ticks=(FRAMES*16000u+24u)/48u;
     if(DESKTOP){next_dma(true,dma[0],block);I->TASKS_START=1;enabled=true;}
@@ -136,20 +203,20 @@ void boot(void){
             frac-=mhz*1000;ms++;logbook.ms=ms;
             if(enabled&&ms-last_dma>3&&(!DESKTOP||ms>2500))trip();
             W->RR[0]=WDT_RR_RR_Reload;
-            button=(P->IN&(1u<<9))?0:button+1;
+            bool button=edge(&key,!read_pin(KEY_PIN));
             if(!DESKTOP){
                 if((ms==35||ms%500==0)&&!measuring){sample();measuring=true;}
                 adc_age++;
-                rx.contact=(P->IN&(1u<<3))!=0;
-                if(voltage||ms>50)tick(&rx,ms,voltage,button==40,adc_age>1200);
+                rx.contact=read_pin(LINK_PIN);
+                if(voltage||ms>50)tick(&rx,ms,voltage,button,adc_age>1200);
                 logbook.mode=rx.mode;logbook.depth=(uint16_t)(rx.wr-rx.rd);
-            }else if(button==40)stream=!stream;
+            }else if(button)stream=!stream;
         }
         if(!DESKTOP){
             if(!rx.power){
                 if(enabled){
                     // Assert both mutes and stop digital outputs before dropping VA.
-                    P->OUTCLR=(1u<<2)|(1u<<6)|(1u<<13);
+                    silence();
                     I->EVENTS_STOPPED=0;I->TASKS_STOP=1;
                     unsigned spins=mhz*200;
                     while(!I->EVENTS_STOPPED)if(!--spins)trip();
@@ -159,12 +226,26 @@ void boot(void){
             }
             apply_rx(&rx,(frac*256)/(mhz*1000));
             if(!enabled&&rx.power&&ms-powered_at>=3){
-                I->ENABLE=1;
+                configure_i2s(false);
                 first=true;bank=0;last_dma=ms;
                 for(int i=0;i<2;i++)for(unsigned j=0;j<block;j++)dma[i][j]=0;
                 next_dma(false,dma[0],block);I->EVENTS_TXPTRUPD=0;I->TASKS_START=1;enabled=true;
             }
             bool scan=voltage>=3350 && (rx.mode==SEEK||(rx.mode==REJOIN&&rx.arm)||rx.mode==SETTLE||rx.mode==RAMP||rx.mode==PLAY);
+#ifdef LOCAL_ONLY
+            if(!scan)generating=false;
+            else{
+                T->TASKS_CAPTURE[3]=1;
+                unsigned now=T->CC[3];
+                if(!generating){due=now;generating=true;}
+                if((int32_t)(now-due)>=0){
+                    if(now-due>=period_ticks)trip();
+                    fixture_packet(wire,PAIR_ID,seq++,&phase);
+                    if(receive(&rx,ms,wire,WIRE,true)){logbook.slots++;arrival_clock=due;}
+                    due+=advance(&remainder);
+                }
+            }
+#else
             if(waiting&&R->EVENTS_DISABLED){
                 waiting=false;
                 if(scan&&R->EVENTS_END){
@@ -185,19 +266,30 @@ void boot(void){
             if(scan&&!waiting&&!R->STATE){
                 waiting=arm_slot(false,wire,rx.locked?seq:(uint16_t)phase,rx.id);age=0;
             }
+#endif
         }
         if(!DESKTOP&&frac<mhz*1000&&!measuring&&!waiting&&!enabled&&!rx.power&&
            (rx.mode==OFF||rx.mode==FAULT||rx.mode==SLEEP)){
             frac+=idle_wait(mhz,&prev);continue;
         }
         if(!enabled||!(DESKTOP?I->EVENTS_RXPTRUPD:I->EVENTS_TXPTRUPD))continue;
-        last_dma=ms;if(DESKTOP)R->SUBSCRIBE_TXEN=0;
+        last_dma=ms;
+#ifndef LOCAL_ONLY
+        if(DESKTOP)R->SUBSCRIBE_TXEN=0;
+#endif
         I->EVENTS_RXPTRUPD=0;I->EVENTS_TXPTRUPD=0;
         unsigned before=SysTick->VAL;
         uint32_t boundary=T->CC[1];
         T->TASKS_CAPTURE[3]=1;uint32_t lag=T->CC[3]-boundary;
         if(!first){
             if(DESKTOP){
+#ifdef LOCAL_ONLY
+#if DESKTOP
+                if(stream&&ms>2500)for(unsigned i=0;i<FRAMES&&captured<4096;i++){
+                    capture[captured]=dma[bank][i];captured++;
+                }
+#endif
+#else
                 Stereo input[FRAMES];
                 for(int i=0;i<FRAMES;i++)input[i]=(Stereo){(int16_t)dma[bank][i],(int16_t)(dma[bank][i]>>16)};
                 if(stream&&ms>2500&&!R->STATE){
@@ -205,6 +297,7 @@ void boot(void){
                     if(arm_slot(true,wire,seq,PAIR_ID))logbook.slots++;else logbook.missed++;
                 }else logbook.missed++;
                 seq++;
+#endif
             }else{
                 arrival(&rx,(float)(int32_t)(T->CC[1]-arrival_clock)*.0625f);
                 for(unsigned i=0;i<block;i++){

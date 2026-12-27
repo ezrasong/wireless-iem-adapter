@@ -36,6 +36,8 @@ python simulation\charger.py || exit /b 1
 cl /std:c11 /O2 /nologo /DMID_SLOT /DQUEUE_CONTROL firmware\phase_test.c firmware\audio.c /Fo.tools\ /Fe.tools\queue_control.exe || exit /b 1
 .tools\queue_control.exe || exit /b 1
 for %%i in (SHORT_SLOT MID_SLOT LONG_SLOT) do (
+  cl /std:c11 /O2 /nologo /D%%i firmware\fixture_test.c firmware\audio.c /Fo.tools\ /Fe.tools\local.exe || exit /b 1
+  .tools\local.exe || exit /b 1
   cl /std:c11 /O2 /nologo /D%%i firmware\erasure_test.c firmware\audio.c /Fo.tools\ /Fe.tools\loss.exe || exit /b 1
   .tools\loss.exe || exit /b 1
 )

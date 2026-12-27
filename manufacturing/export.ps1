@@ -1,4 +1,4 @@
-﻿param([string]$Bin="$pwd/.tools/k/bin")
+param([switch]$Bench,[string]$Bin="$pwd/.tools/k/bin")
 $ErrorActionPreference="Stop"
 $env:KICAD10_3DMODEL_DIR=(Resolve-Path "$Bin/../share/kicad/3dmodels").Path
 $env:KICAD10_FOOTPRINT_DIR=(Resolve-Path "$Bin/../share/kicad/footprints").Path
@@ -6,10 +6,13 @@ function Invoke-KicadExport {
     & "$Bin/kicad-cli.exe" @args
     if ($LASTEXITCODE -ne 0) { throw "KiCad failed $args" }
 }
-foreach ($b in 'receiver','transmitter') {
+$boards='receiver','transmitter'
+$folder='HOLD'
+if($Bench){ $boards='bench_rx','bench_tx'; $folder='A6-HOLD' }
+foreach ($b in $boards) {
     $base="hardware/$b/$b"
     $pcb="$base.kicad_pcb"
-    $out="manufacturing/HOLD/$b"
+    $out="manufacturing/$folder/$b"
     New-Item -Force -ItemType Directory "$out/fab" | Out-Null
     Invoke-KicadExport sch erc "$base.kicad_sch" -o "$base.erc" --exit-code-violations
     Invoke-KicadExport pcb drc $pcb --all-track-errors --schematic-parity -o "$base.drc" --exit-code-violations

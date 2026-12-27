@@ -6,6 +6,7 @@ MEMORY {
 }
 SECTIONS {
  .vectors : { KEEP(*(.vectors)) } > FLASH
+ .identity : { KEEP(*(.identity)) } > FLASH
  .text : { *(.text*) *(.rodata*) } > FLASH
  .ARM.exidx : { *(.ARM.exidx*) } > FLASH
  .data : { _data = .; *(.data*) . = ALIGN(4); _edata = .; } > RAM AT > FLASH

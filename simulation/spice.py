@@ -18,6 +18,8 @@ for cm in (base.parent/'lib/ngspice').glob('*.cm'):command('codemodel '+cm.as_po
 command('set ngbehavior=ps')
 command('set wr_singlescale')
 command('set numdgt=12')
+bench=sys.argv[1:]==['bench']
+bleed='Rbleed pre 0 330' if bench else ''
 rz,cz=sys.argv[1:] if len(sys.argv)==3 else ('10','100n')
 for load in [18,1e6]:
     for pf in [100,600,2000]:
@@ -32,6 +34,7 @@ Ri filt plus 10k
 Rg plus 0 330
 Xamp plus out vp vm out OPA1622
 Riso out pre .10
+{bleed}
 Rswitch pre jack .22
 Vref ref 0 3.3
 Rp pre ref 22.1k
@@ -45,6 +48,7 @@ Ccable jack 0 {pf}p
 .end
 """
         (root/'run.cir').write_text(net)
+        (root/f'ac{int(load)}_{pf}.txt').unlink(missing_ok=True)
         command('source .tools/run.cir')
         command('op');command('print v(jack) i(vp) i(vm)')
         command('ac dec 60 10 100meg')
@@ -54,7 +58,7 @@ Ccable jack 0 {pf}p
             command('print onoise_total')
         command('destroy all');command('remcirc')
 import numpy as np,csv
-with open('simulation/'+('ac.csv' if len(sys.argv)==1 else 'ac-control.csv'),'w',newline='') as f:
+with open('simulation/'+('ac-bench.csv' if bench else 'ac.csv' if len(sys.argv)==1 else 'ac-control.csv'),'w',newline='') as f:
     w=csv.writer(f);w.writerow(['ohm','pF','frequency','total_dB','buffer_dB'])
     for load in [18,1000000]:
         for pf in [100,600,2000]:

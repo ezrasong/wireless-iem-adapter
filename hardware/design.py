@@ -155,7 +155,50 @@ def parts(rx):
                 assert not p['code']
                 p['code']=lead['LCSC']
     return items
-if __name__=='__main__':
+def bench_parts(rx):
+    # A6 bench analog cards. No module footprint, charger, USB receptacle or lithium cell.
+    omit=set('U1 U2 C1 C2 SW1 D6 R3 J1 R1 R2 D1 D2 D3 TP2 TP3 TP4'.split())
+    if rx:omit.update('U7 R15 R16 R17 R43 R44 R45 C21 C22 C23 TP9 TP11'.split())
+    items=[p for p in parts(rx) if p['ref'] not in omit]
+    for p in items:
+        p['fp']=p['fp'].replace('A5:','A6:')
+        p['id']=uid('A6'+p['ref']+str(rx))
+        for pin,n in p['nets'].items():
+            if n=='SYS':p['nets'][pin]='BAT'
+        if p['ref'] in ['TP6','TP7','TP8']:p['y']+=2.5
+        if p['ref']=='TP1':p['y']=8.8
+        if p['ref']=='J3':
+            p.update(value='SIM ONLY',fp='Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical',
+                     nets={'1':'BAT','2':'GND'},labels={'1':'SIM+','2':'RETURN'})
+        if p['ref']=='Y1':
+            p.update(value='ECS-TXO-3225-122.8-TR',fp='A6:ECS3225')
+            p['labels']['1']='NC';p['nets']['1']='-'
+    if rx:
+        # A live V33 guard must not bias floating outputs or NEG while VA is off.
+        for ref,net,x,y in [('R46','PRELEFT',32.45,35.45),('R47','PRERIGHT',36.2,35.45),('R48','NEG',15.0,34.6)]:
+            neg=net=='NEG'
+            items.append(dict(ref=ref,value='1k20' if neg else '330',x=x,y=y,angle=90,
+                fp='Resistor_SMD:R_0603_1608Metric',code='C860190' if neg else 'C860333',id=uid(ref+'A6'),
+                nets={'1':net,'2':'GND'},labels={'1':'1','2':'2'}))
+    if not rx:
+        items.append(dict(ref='J1',value='LAB 5V IN',x=3.5,y=15,angle=90,
+            fp='Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical',code='',id=uid('J1A6TX'),
+            nets={'1':'VBUS','2':'GND'},labels={'1':'+5V','2':'RETURN'}))
+    # Paired ground returns for the three serial lines. J4 is a soldered harness, not XIAO lands.
+    nets='V33 GND BCLK GND LRCLK GND SD GND '
+    nets+=('SENSE GND AUDIO_EN AMP_EN ARM LINK XSMT GND' if rx else '- GND - - - - - -')
+    names='3V3 GND D5 GND D3 GND D4 GND '+('D0 GND D1 D2 D8 D9 D10 GND' if rx else 'NC GND NC NC NC NC NC NC')
+    items.append(dict(ref='J4',value='XIAO V1.2 HARNESS',x=10.15,y=4.95,angle=90,
+        fp='Connector_PinHeader_2.54mm:PinHeader_2x08_P2.54mm_Vertical',code='',id=uid('J4A6'+str(rx)),
+        nets=dict(zip(map(str,range(1,17)),nets.split())),labels=dict(zip(map(str,range(1,17)),names.split()))))
+    return items
+if __name__=='__main__' and 'bench' in __import__('sys').argv:
+    with open('manufacturing/A6-HOLD/BOM.csv','w',newline='') as out:
+        w=csv.writer(out);w.writerow(['board','ref','value_or_MPN','footprint','LCSC_lead','x_mm','y_mm','deg','status'])
+        for b in ['bench_rx','bench_tx']:
+            for p in bench_parts(b=='bench_rx'):
+                w.writerow([b,*[p[k] for k in 'ref value fp code x y angle'.split()],'HOLD'])
+elif __name__=='__main__': 
     with open('BOM.csv','w',newline='') as out:
         w=csv.writer(out);w.writerow(['board','ref','value_or_MPN','footprint','LCSC_lead','x_mm','y_mm','deg','status'])
         for b in ['receiver','transmitter']:
