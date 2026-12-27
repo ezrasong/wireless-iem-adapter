@@ -122,10 +122,13 @@ int main(int argc,char**argv){
   if(n=="GND"||n=="V33"){
    for(int a:group)if(!pads[a].hole){
     if(pads[a].ref=="J2"&&pads[a].no=="S")continue;
-    // Ground epad uses filled capped via. Tie nearby pins to epad where possible.
+    // Bridge U7 EP to ground pins, preserving continuous mask between pads.
     if(pads[a].ref=="U7"&&pads[a].no=="17"){
-     via[pads[a].loc]=0;
-     route({a,a,0});continue;
+     for(double x:{9.25,9.75,10.75}){
+       out<<"GND 0 "<<x<<" 35.5 "<<x<<" 36.4 0.20\n";
+       stamp(x,35.95,.07,.97,0,ids["GND"]);
+     }
+     continue;
     }
     jobs.push_back({a,a,(pads[a].ref[0]=='U'||pads[a].ref=="J1")?-650:850});
    }

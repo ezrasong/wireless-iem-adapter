@@ -31,6 +31,14 @@ static uint8_t wire[WIRE] __attribute__((aligned(4)));
 static uint32_t dma[2][FRAMES];
 static volatile int16_t sense __attribute__((aligned(4)));
 volatile struct {int32_t raw_code;uint32_t reset_reason,ms,slots,crc,missed,blocks,mv,failed,max_cycles,max_dma_lag_ticks,max_service_ticks,late_blocks,idle_wakes;uint16_t depth;Mode mode;} logbook;
+#ifdef TRACE_DMA
+// Set trace_start=1 by debugger in a steady state. Freeze after 2048 blocks.
+// Dump exactly sizeof(trace_data) bytes from trace_data with SWD after trace_done.
+typedef struct { uint32_t boundary,lag,service,slots,missed,crc,state,depth; } Trace;
+_Static_assert(sizeof(Trace)==32,"trace layout");
+volatile Trace trace_data[2048];
+volatile unsigned trace_start,trace_done,trace_count;
+#endif
 extern void apply_rx(const Receiver *,unsigned);
 extern void configure_radio(void);
 extern void configure_i2s(bool);
@@ -209,6 +217,13 @@ void boot(void){
         uint32_t service=T->CC[3]-boundary;
         if(lag>logbook.max_dma_lag_ticks)logbook.max_dma_lag_ticks=lag;
         if(service>logbook.max_service_ticks)logbook.max_service_ticks=service;
+#ifdef TRACE_DMA
+        if(trace_start&&!trace_done){
+            trace_data[trace_count]=(Trace){boundary,lag,service,logbook.slots,logbook.missed,logbook.crc,
+                DESKTOP?(unsigned)stream:(unsigned)rx.mode,DESKTOP?0:(uint16_t)(rx.wr-rx.rd)};
+            if(++trace_count==2048){trace_done=1;trace_start=0;}
+        }
+#endif
         if(service>=(DESKTOP?period_ticks:1344u)||boundary!=T->CC[1]){
             logbook.late_blocks++;trip();
         }

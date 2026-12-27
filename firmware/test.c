@@ -43,7 +43,13 @@ static void test(int ppm){
 static void underrun(void){
     Receiver s;init_rx(&s,42,0);
     s.mode=PLAY;s.amp=s.power=s.primed=s.locked=s.unmute=true;
-    s.wr=64;s.last_out=(Stereo){20000,-20000};
+    s.gain=1;s.wr=64;s.last_out=(Stereo){20000,-20000};
+    for(int i=0;i<256;i++)s.ring[i]=i<64?s.last_out:(Stereo){-32768,32767};
+    for(int i=0;i<9;i++){
+        Stereo y=render_frame(&s);
+        assert(s.mode==PLAY&&y.l==20000&&y.r==-20000&&s.wr==64);
+    }
+    assert(s.tail_holds==8&&s.rd==9);
     for(int i=0;i<120;i++){
         Stereo old=s.last_out,y=render_frame(&s);
         assert(y.l== -y.r && y.l>=0 && y.l<=old.l && old.l-y.l<=1201);

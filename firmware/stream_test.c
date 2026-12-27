@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <stdint.h>
 int main(void){
-    FILE *f=fopen(FRAMES==8?"simulation/timing.csv":"simulation/timing-control.csv","w");
+    FILE *f=fopen(FRAMES==10?"simulation/timing10.csv":FRAMES==8?"simulation/timing.csv":"simulation/timing-control.csv","w");
     assert(f);fprintf(f,"ppm,phase_us,digital_ms,with_filters_ms,depth,underruns\n");
     for(int drift=-100;drift<=100;drift+=100)for(int phase=0;phase<84;phase+=7){
         double rate=32000000./672*(1.+drift*1e-6);

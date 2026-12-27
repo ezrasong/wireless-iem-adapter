@@ -46,7 +46,7 @@ static void exercise(FILE *f,int erased,unsigned start,int drift){
     fprintf(f,"%d,%d,%u,%d,%d,%u,%d\n",FRAMES,erased,start,drift,settled,s.warm_joins,low);
 }
 int main(void){
-    FILE *f=fopen(FRAMES==8?"simulation/bursts8.csv":"simulation/bursts12.csv","w");assert(f);
+    FILE *f=fopen(FRAMES==10?"simulation/bursts10.csv":FRAMES==8?"simulation/bursts8.csv":"simulation/bursts12.csv","w");assert(f);
     fprintf(f,"frames,erased_packets,start_sequence,ppm,play_restored_us,warm_joins,disarmed_samples\n");
     int loss[]={1,2,5,16,64,600};
     for(int i=0;i<6;i++)for(int j=0;j<8;j++)for(int drift=-100;drift<=100;drift+=100)

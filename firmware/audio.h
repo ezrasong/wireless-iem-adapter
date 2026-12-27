@@ -1,7 +1,17 @@
 #pragma once
 #include <stdint.h>
 #include <stdbool.h>
-#ifdef LONG_SLOT
+#if defined(MID_SLOT) && defined(LONG_SLOT)
+#error Choose one slot
+#elif defined(MID_SLOT)
+#define FRAMES 10
+#define PRIME 90
+#ifdef QUEUE_CONTROL
+#define TARGET 84
+#else
+#define TARGET 82
+#endif
+#elif defined(LONG_SLOT)
 #define FRAMES 12
 #define PRIME 96
 #define TARGET 90
@@ -18,7 +28,7 @@ typedef enum { OFF, SEEK, SETTLE, RAMP, PLAY, FADE, SLEEP, FAULT, REJOIN } Mode;
 typedef struct {
     uint32_t id, last, next_scan, since;
     uint16_t expect,rd,wr;
-    uint32_t lost, late, rejected, overruns, underruns, joins, warm_joins;
+    uint32_t lost, late, rejected, overruns, underruns, tail_holds, joins, warm_joins;
     bool primed, locked, pairing, power, amp, unmute, arm, contact, recovering;
     uint8_t brightness,led;
     Mode mode;

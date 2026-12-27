@@ -1,4 +1,4 @@
-"""Create vector dimension sheets and coordinate-keyed board maps from the A4 database."""
+"""Create vector dimension sheets and coordinate-keyed board maps from the A5 database."""
 from reportlab.pdfgen.canvas import Canvas
 from reportlab.lib.colors import HexColor as col
 from reportlab.lib.pagesizes import A3,landscape
@@ -14,7 +14,7 @@ def label(x,y,s,size=10,color=ink,align='left',bold=False):
 def line(x,y,u,v,color=gray):
     c.setStrokeColor(col(color));c.setLineWidth(.7);c.line(x,y,u,v)
 def head(title):
-    label(45,791,'A4     /     WIRELESS STEREO     +     ENGINEERING REVIEW',11,accent,bold=True)
+    label(45,791,'A5     /     WIRELESS STEREO     +     ENGINEERING REVIEW',11,accent,bold=True)
     label(45,747,title,28,bold=True)
     label(W-45,791,'HOLD     /     UNTESTED',11,amber,'right',True)
     line(45,725,W-45,725);line(45,54,W-45,54)

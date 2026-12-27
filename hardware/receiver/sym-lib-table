@@ -1,4 +1,4 @@
 (sym_lib_table
  (version 7)
- (lib (name "A4")(type "KiCad")(uri "${KIPRJMOD}/A4.kicad_sym")(options "")(descr ""))
+ (lib (name "A5")(type "KiCad")(uri "${KIPRJMOD}/A5.kicad_sym")(options "")(descr ""))
 )

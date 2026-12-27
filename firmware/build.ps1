@@ -1,5 +1,6 @@
-param([switch]$LongSlot,[string]$Calibration, [switch]$NewPair,[uint32]$PairId=0,[string]$Zig=".tools/compiler/ziglang/zig.exe",[string]$MDK=".tools/nrfx/bsp/stable/mdk",[string]$CMSIS=".tools/cmsis/CMSIS/Core/Include")
+param([switch]$Trace,[switch]$MidSlot,[switch]$LongSlot,[string]$Calibration, [switch]$NewPair,[uint32]$PairId=0,[string]$Zig=".tools/compiler/ziglang/zig.exe",[string]$MDK=".tools/nrfx/bsp/stable/mdk",[string]$CMSIS=".tools/cmsis/CMSIS/Core/Include")
 $ErrorActionPreference="Stop"
+if($MidSlot -and $LongSlot){ throw "Choose one profile" }
 python firmware/filter.py
 if ($LASTEXITCODE -ne 0) {throw 'filter failed'}
 New-Item -ItemType Directory -Force firmware/build | Out-Null
@@ -19,6 +20,8 @@ if($Calibration){
     if($LASTEXITCODE -ne 0){throw "Battery calibration rejected"}
     $defines+=$fit.Split(" ")
 }
+if($Trace){$defines+='-DTRACE_DMA'}
+if($MidSlot){$defines+='-DMID_SLOT'}
 if($LongSlot){$defines+='-DLONG_SLOT'}
 foreach($b in 'receiver','transmitter'){
     $desktop=[int]($b -eq 'transmitter')

@@ -1,8 +1,8 @@
 """Fit steady-state host output, allowing constant frequency error. Exclude first six seconds."""
 import numpy as np
 from scipy.optimize import minimize_scalar
-import csv
-with open("simulation/fidelity.csv","w",newline="") as out:
+import csv,sys
+with open("simulation/fidelity10.csv" if sys.argv[1:]==["mid"] else "simulation/fidelity.csv","w",newline="") as out:
     w=csv.writer(out);w.writerow("timestamp_jitter_us,ppm,input_hz,fit_error_hz,gain_dB,residual_20_20k_pct,peak_LSB".split(","))
     for jitter in [0,1,2,3]:
       for ppm in [-100,0,100]:

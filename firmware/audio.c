@@ -130,7 +130,19 @@ Stereo render_frame(Receiver *s){
     unsigned n=depth(s);
     if(!s->primed&&n<PRIME)return (Stereo){0,0};
     s->primed=true;
+    // On late data the centre of the filter may still be fully available.
+    // Extend only the unknown right edge. Never advance wr or fabricate packets.
+    // The next receive overwrites the extension before publishing real data.
+#ifndef STRICT_HISTORY
+    if(n>=56&&n<64){
+        Stereo edge=s->ring[(s->wr-1)&255];
+        for(unsigned i=n;i<64;i++)s->ring[(s->rd+i)&255]=edge;
+        s->tail_holds++;
+    }
+    if(n<56){
+#else
     if(n<65){
+#endif
         if(s->amp){s->underruns++;state(s,FADE,s->last);return decay(s);}
         return (Stereo){0,0};
     }
