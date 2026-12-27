@@ -1,7 +1,11 @@
 stage,measurement,criterion,observed,units,pass_fail,raw_data,serial_revision,ELF_SHA256,operator_date
 00,Seeed non-Sense DG access and backup,V1.2 unlocked and recoverable with permission,,,,,,,
 00,Identity and wiring,2 independent point to point checks before power,,,,,,,
-01,Standalone local RX D0 grounded via 10k,FAULT and inhibits low after startup,,,,,,,
+00A,Standalone local RX D0 grounded via 10k,FAULT and inhibits low after startup,,,,,,,
+00B,RF approval,record scope before probe activation,,,,,,,
+00B,Clock error vs calibrated reference,investigate outside +/-20,,ppm,,,,,
+00B,TX and RX report.bin,probe.py clean_window true both ends save independent envelope,,,,,,,
+00B,Ten shots per slot size,record current schedule timing and all missed packets,,,,,,,
 02,Assembled polarity and J2 continuity,match A6 drawing and real TRS,,,,,,,
 02,Resistance R29 through R35,each within 0.05 percent incl drift and uncertainty,,,,,,,
 02,Effective C32 C33 at bias,1.50 to 2.64,,uF,,,,,

@@ -1,5 +1,6 @@
 $ErrorActionPreference='Stop'
 foreach($n in 8,12,10){
+    ./firmware/build.ps1 -Xiao -Probe -MidSlot:($n -eq 10) -LongSlot:($n -eq 12)
     ./firmware/build.ps1 -Xiao -MidSlot:($n -eq 10) -LongSlot:($n -eq 12)
     ./firmware/build.ps1 -Xiao -Trace -MidSlot:($n -eq 10) -LongSlot:($n -eq 12)
 }

@@ -23,7 +23,12 @@ volatile uint32_t capture[4096],captured;
 // Machine-readable personality in its own read-only ELF section.
 __attribute__((section(".identity"),used))
 const uint32_t personality[]={
-    0x49454d36u,PAIR_ID,DESKTOP,FRAMES,
+#ifdef BARE_PROBE
+    0x49454d37u,
+#else
+    0x49454d36u,
+#endif
+    PAIR_ID,DESKTOP,FRAMES,
 #ifdef XIAO_BENCH
     1,
 #else
@@ -75,12 +80,16 @@ extern uint32_t _stack,_load,_data,_edata,_bss,_end;
 void boot(void);
 void _start(void) __attribute__((alias("boot")));
 static void trip(void){
+#ifdef BARE_PROBE
+    drive(SWITCH_PWR,false);
+#else
     if(!DESKTOP){
         silence();
         I->ENABLE=0;
         drive(DATA_PIN,false);drive(LRCLK_PIN,false);drive(BCLK_PIN,false);
         drive(VA_PIN,false);
     }
+#endif
 #ifndef LOCAL_ONLY
     R->SUBSCRIBE_TXEN=0;
     if(R->STATE)R->TASKS_DISABLE=1;
@@ -137,6 +146,7 @@ void boot(void){
     logbook.reset_reason=NRF_RESET_S->RESETREAS;
     uint32_t dog=logbook.reset_reason&(RESET_RESETREAS_DOG0_Msk|RESET_RESETREAS_DOG1_Msk);
     NRF_RESET_S->RESETREAS=dog;
+#ifndef BARE_PROBE
     if(!DESKTOP){
 #ifndef XIAO_BENCH
         // These two pins share the NFC pads. Select GPIO before driving ARM.
@@ -159,6 +169,9 @@ void boot(void){
     drive(SWITCH_PWR,true);
 #endif
 #endif
+#else
+    drive(SWITCH_CTL,false);drive(SWITCH_PWR,false);
+#endif
     PORT(KEY_PIN)->PIN_CNF[KEY_PIN&31]=GPIO_PIN_CNF_PULL_Pullup<<GPIO_PIN_CNF_PULL_Pos;
 #ifdef XIAO_BENCH
     logbook.hfxo_cap=cap_code(NRF_FICR_NS->XOSC32MTRIM);
@@ -168,6 +181,10 @@ void boot(void){
     X->EVENTS_XOSTARTED=0;X->TASKS_XOSTART=1;
     unsigned timeout=4000000;
     while(!X->EVENTS_XOSTARTED)if(!--timeout)trip();
+#ifdef BARE_PROBE
+    extern void run_probe(void);
+    run_probe();trip();
+#else
     SysTick->LOAD=0xffffff;SysTick->VAL=0;SysTick->CTRL=5;
 #ifndef LOCAL_ONLY
     configure_radio();
@@ -325,4 +342,5 @@ void boot(void){
         if(elapsed>mhz*(DESKTOP?FRAMES*20:80))trip();
         logbook.blocks++;
     }
+#endif
 }

@@ -4,7 +4,9 @@ from math import hypot
 from collections import defaultdict
 from heapq import heappush,heappop
 import json
-path=Path('hardware/receiver')
+import sys
+bench='bench' in sys.argv
+path=Path('hardware/bench_rx' if bench else 'hardware/receiver')
 pads={r+'.'+i:(float(x),float(y)) for r,i,_,x,y,*_ in (l.split() for l in (path/'pads.txt').read_text().splitlines())}
 graph=defaultdict(lambda:defaultdict(list))
 def edge(net,a,b,length,r):
@@ -41,5 +43,5 @@ for name,op,rs,k,pin in [('LEFT','9','R12','K1','T'),('RIGHT','7','R13','K2','R1
     parts['total_ohms_typ_excluding_return_contacts_solder']=.32+sum(v['mOhm'] for v in parts.values())*.001
     data[name]=parts
 data['basis']='17.2 nOhm m, 35um external, 20um plating, 1.6mm board, 0.2mm via. Rounded route nodes and 0.22 ohm typical switch.'
-Path('simulation/output-path.json').write_text(json.dumps(data,indent=2)+'\n')
+Path('simulation/output-bench.json' if bench else 'simulation/output-path.json').write_text(json.dumps(data,indent=2)+'\n')
 print(data)

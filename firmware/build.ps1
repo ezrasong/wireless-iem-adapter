@@ -1,4 +1,4 @@
-param([switch]$Xiao,[switch]$LocalOnly,[switch]$Trace,[switch]$MidSlot,[switch]$LongSlot,[string]$Calibration, [switch]$NewPair,[uint32]$PairId=0,[string]$Zig=".tools/compiler/ziglang/zig.exe",[string]$MDK=".tools/nrfx/bsp/stable/mdk",[string]$CMSIS=".tools/cmsis/CMSIS/Core/Include")
+param([switch]$Probe,[switch]$Xiao,[switch]$LocalOnly,[switch]$Trace,[switch]$MidSlot,[switch]$LongSlot,[string]$Calibration, [switch]$NewPair,[uint32]$PairId=0,[string]$Zig=".tools/compiler/ziglang/zig.exe",[string]$MDK=".tools/nrfx/bsp/stable/mdk",[string]$CMSIS=".tools/cmsis/CMSIS/Core/Include")
 $ErrorActionPreference="Stop"
 if($MidSlot -and $LongSlot){ throw "Choose one profile" }
 python firmware/filter.py
@@ -22,9 +22,13 @@ if($Calibration){
 }
 $out='firmware/build'
 if($LocalOnly -and !$Xiao){throw 'Use LocalOnly with Xiao'}
+if($Probe){
+    if(!$Xiao -or $LocalOnly -or $Trace -or $Calibration){throw 'Probe requires Xiao only, plus slot selection'}
+    $defines+='-DBARE_PROBE'
+}
 if($Xiao){
     $defines+='-DXIAO_BENCH'
-    $mode=if($LocalOnly){'local'}else{'rf'}
+    $mode=if($Probe){'probe'}elseif($LocalOnly){'local'}else{'rf'}
     $size=if($MidSlot){10}elseif($LongSlot){12}else{8}
     $out+="/xiao-$mode-$size"
     if($Trace){$out+='-trace'}
@@ -36,6 +40,6 @@ if($MidSlot){$defines+='-DMID_SLOT'}
 if($LongSlot){$defines+='-DLONG_SLOT'}
 foreach($b in 'receiver','transmitter'){
     $desktop=[int]($b -eq 'transmitter')
-    & $Zig cc @defines -target thumb-freestanding-eabihf -mcpu=cortex_m33+fp_armv8d16sp -O3 -ffreestanding -nostdlib -fno-builtin -ffunction-sections -fdata-sections "-Wl,--gc-sections" "-Wl,-T,firmware/lab.ld" "-I$MDK" "-I$MDK/nrf54l/nrf54l15" "-I$CMSIS" -DNRF54L15_XXAA -DNRF_APPLICATION "-DDESKTOP=$desktop" firmware/lab.c firmware/audio.c firmware/nrf54.c "$MDK/nrf54l/system_nrf54l.c" -o "$out/$b.elf"
+    & $Zig cc @defines -target thumb-freestanding-eabihf -mcpu=cortex_m33+fp_armv8d16sp -O3 -ffreestanding -nostdlib -fno-builtin -ffunction-sections -fdata-sections "-Wl,--gc-sections" "-Wl,-T,firmware/lab.ld" "-I$MDK" "-I$MDK/nrf54l/nrf54l15" "-I$CMSIS" -DNRF54L15_XXAA -DNRF_APPLICATION "-DDESKTOP=$desktop" firmware/lab.c firmware/probe.c firmware/audio.c firmware/nrf54.c "$MDK/nrf54l/system_nrf54l.c" -o "$out/$b.elf"
     if ($LASTEXITCODE -ne 0) {throw "Cross-build failed $b"}
 }

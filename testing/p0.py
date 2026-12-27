@@ -4,16 +4,17 @@ from struct import unpack_from
 from hashlib import sha256
 import re,csv,json
 from local import selftest
+from probe import test
 if not __debug__:raise RuntimeError('Run without -O')
-selftest()
+selftest();test()
 root=Path('firmware/build')
 identity=int((root/'pair-id.txt').read_text().strip())
 assert 0<identity<2**32
 images=[['file','sha256','pair','frames','board','transport','trace','swd_address_hex','bytes','symbol']]
 for card in ['receiver','transmitter']:
-    for variant in ['.','xiao-local-10']+['xiao-rf-'+str(n)+suffix for n in (8,10,12) for suffix in ('','-trace')]:
+    for variant in ['.','xiao-local-10']+[f'xiao-probe-{n}' for n in (8,10,12)]+['xiao-rf-'+str(n)+suffix for n in (8,10,12) for suffix in ('','-trace')]:
         path=root/variant/(card+'.elf')
-        xiao=variant!='.';local='local' in variant;trace='trace' in variant;tx=card=='transmitter'
+        probe='probe' in variant;xiao=variant!='.';local='local' in variant;trace='trace' in variant;tx=card=='transmitter'
         frames=int(variant.split('-')[2]) if xiao else 8
         raw=path.read_bytes()
         assert raw[:6]==b'\x7fELF\x01\x01' and unpack_from('<H',raw,18)[0]==40
@@ -29,21 +30,24 @@ for card in ['receiver','transmitter']:
         stack,entry=unpack_from('<II',body(v))
         assert stack==0x20020000 and entry==unpack_from('<I',raw,24)[0] and entry&1
         pins=[42,43,39,36,65,68,38,66,37] if xiao else [42,43,44,46,34,35,38,45,37]
-        assert list(unpack_from('<16I',body(sections['.identity'])))==[0x49454d36,identity,tx,frames,xiao,local,trace,*pins]
+        assert list(unpack_from('<16I',body(sections['.identity'])))==[0x49454d37 if probe else 0x49454d36,identity,tx,frames,xiao,local,trace,*pins]
         table=sections['.symtab'];symbols={}
         for o in range(0,len(body(table)),16):
             name,addr,count=unpack_from('<III',body(table),o)
             symbols[string(body(section(table)[6]),name)]=(addr,count)
         assert ('configure_radio' in symbols)==('arm_slot' in symbols)==(not local)
         assert ('trace_data' in symbols)==trace and ('capture' in symbols)==(local and tx)
-        for sym in ['logbook']+(['capture','captured'] if local and tx else [])+(['trace_data','trace_start','trace_done'] if trace else []):
+        if probe:
+            assert all(s not in symbols for s in ('apply_rx','configure_i2s','next_dma','render_frame'))
+            assert symbols['report'][1]==65580 and symbols['permit'][1]==4
+        for sym in (['permit','report'] if probe else [])+['logbook']+(['capture','captured'] if local and tx else [])+(['trace_data','trace_start','trace_done'] if trace else []):
             addr,count=symbols[sym]
             assert 0x20000000<=addr and addr+count<=0x2001e000
             if sym=='trace_data':assert count==65536
             if sym=='capture':assert count==16384
-            images.append([path.as_posix(),sha256(raw).hexdigest(),identity,frames,'XIAO' if xiao else 'A5','local' if local else 'RF',trace,hex(addr),count,sym])
+            images.append([path.as_posix(),sha256(raw).hexdigest(),identity,frames,'XIAO' if xiao else 'A5','probe' if probe else 'local' if local else 'RF',trace,hex(addr),count,sym])
 with open(root/'images.csv','w',newline='') as f:csv.writer(f).writerows(images)
-print('16 ARM images, reset and personality, matched pair, capture symbols, RF functions absent from local pair')
+print('22 ARM images, reset and personality, matched pair, capture symbols, RF functions absent from local pair')
 for board in ['bench_rx','bench_tx']:
     fab=Path('manufacturing/A6-HOLD',board,'fab')
     rx=board=='bench_rx'
@@ -76,6 +80,9 @@ for board in ['bench_rx','bench_tx']:
         for x,y,w,h in lands+add:
             assert (round((x+80)*1e6),-round((y+50)*1e6),w,h) in rects,(board,ext,x,y,w,h)
     print(board,'18 plated holes and',len(lands),'peripheral lands in copper, paste and mask checked')
+    fit=json.loads(Path('mechanical/bench/fit.json').read_text())
+    assert fit[board]['overlap_mm3']==0 and fit[board]['underside_leads_modeled']==18
+    assert fit['centered_min_side_clearance_mm']>0 and fit['J3_min_rail_clearance_mm']>0
     groups=list(csv.DictReader((fab.parent/'grouped-review.csv').open()))
     assert all(r['A6 candidate MPN'] for r in groups)
 # Worst-case screening bounds while V33 is on and all other IC pins are modeled open.
@@ -93,3 +100,8 @@ assert len(re.findall('sweep ',log))==6
 noise=float(re.search(r'onoise_total = (\S+)',log)[1])
 assert 0<noise<1e-6
 print('Off-state resistor model PRE <= %.2f mV, NEG <= %.2f mV. Simulated amp noise %.3f uV.'%(1000*pre,1000*neg,noise*1e6))
+
+out=json.loads(Path('simulation/output-bench.json').read_text())
+pair=[out[k]['total_ohms_typ_excluding_return_contacts_solder'] for k in ['LEFT','RIGHT']]
+assert all(.37<x<.38 for x in pair)
+print('A6 predicted signal paths %.4f and %.4f ohm before contacts and return. Cradle reports checked.'%tuple(pair))
