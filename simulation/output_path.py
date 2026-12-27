@@ -1,4 +1,4 @@
-﻿"""Approximate signal conductor loss from router segments. Excludes return, pads and joints."""
+"""Approximate signal conductor loss from router segments. Excludes return, pads and joints."""
 from pathlib import Path
 from math import hypot
 from collections import defaultdict
@@ -16,7 +16,7 @@ for l in (path/'routes.txt').read_text().splitlines():
     if z=='2':
         edge(net,('0',x,y),('1',x,y),0,17.2/20*1.6/(3.14159*.2))
     else:
-        assert z!='3' or net=='XSMT'
+        assert z!='3' or net not in ['BL','BR','PRELEFT','PRERIGHT','LEFT','RIGHT']
         length=hypot(u-x,v-y)
         edge(net,(z,x,y),(z,u,v),length,17.2/35*length/w)
 def segment(net,orig,dest):

@@ -19,6 +19,6 @@ with Path('simulation/radio-margin.csv').open('w',newline='') as f:
     for case in product([8,12],[30,40,50,60],[2,5],[2,5,10,20],[6,12,18]):
         w.writerow([*case,*[round(t,3) for t in margins(*case)]])
 for n in (8,12):
-    print('Assume ramp=40, disable=2, poll=5, tx_work=12 us. Slack TX radio/work, RX normal/legacy miss/A3 miss',n,margins(n,40,2,5,12))
+    print('Assume ramp=40, disable=2, poll=5, tx_work=12 us. Slack TX radio/work, RX normal/legacy miss/A4 miss',n,margins(n,40,2,5,12))
 assert margins(8,40,2,5,12)[-2]<0<margins(8,40,2,5,12)[-1]
 assert margins(8,40,2,20,12)[-1]<0

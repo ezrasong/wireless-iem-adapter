@@ -30,7 +30,7 @@ static Receiver rx;
 static uint8_t wire[WIRE] __attribute__((aligned(4)));
 static uint32_t dma[2][FRAMES];
 static volatile int16_t sense __attribute__((aligned(4)));
-volatile struct {int32_t raw_code;uint32_t reset_reason,ms,slots,crc,missed,blocks,mv,failed,max_cycles;uint16_t depth;Mode mode;} logbook;
+volatile struct {int32_t raw_code;uint32_t reset_reason,ms,slots,crc,missed,blocks,mv,failed,max_cycles,max_dma_lag_ticks,max_service_ticks,late_blocks,idle_wakes;uint16_t depth;Mode mode;} logbook;
 extern void apply_rx(const Receiver *,unsigned);
 extern void configure_radio(void);
 extern void configure_i2s(bool);
@@ -48,6 +48,34 @@ __attribute__((section(".vectors"),used))
 const uintptr_t vector[256]={(uintptr_t)&_stack,(uintptr_t)boot,[2 ... 255]=(uintptr_t)trip};
 void __aeabi_memclr4(void *p,unsigned len){volatile unsigned char *q=p;while(len--)*q++=0;}
 void __aeabi_memclr(void *p,unsigned len){__aeabi_memclr4(p,len);}
+// Cortex-M33 WFI with PRIMASK set wakes on a pending enabled interrupt.
+// Clear both peripheral and NVIC pending bits before restoring PRIMASK.
+// Use TIMER20 elapsed ticks, since the core SysTick counter can halt in WFI.
+static unsigned idle_wait(unsigned mhz,unsigned *prev){
+    uint32_t mask=__get_PRIMASK();
+    __disable_irq();
+    T->TASKS_CAPTURE[3]=1;
+    uint32_t start=T->CC[3];
+    T->CC[5]=start+16000u;
+    T->EVENTS_COMPARE[5]=0;
+    (void)T->EVENTS_COMPARE[5];
+    NVIC_ClearPendingIRQ(TIMER20_IRQn);
+    T->INTENSET=TIMER_INTENSET_COMPARE5_Msk;
+    NVIC_EnableIRQ(TIMER20_IRQn);
+    __DSB();__WFI();__ISB();
+    NVIC_DisableIRQ(TIMER20_IRQn);
+    T->INTENCLR=TIMER_INTENCLR_COMPARE5_Msk;
+    T->EVENTS_COMPARE[5]=0;
+    (void)T->EVENTS_COMPARE[5];__DSB();
+    NVIC_ClearPendingIRQ(TIMER20_IRQn);
+    __set_PRIMASK(mask);
+    T->TASKS_CAPTURE[3]=1;
+    uint32_t ticks=T->CC[3]-start;
+    *prev=SysTick->VAL;
+    logbook.idle_wakes++;
+    if(ticks>160000u)trip();
+    return ticks*(mhz/16);
+}
 static void sample(void){
     ADC->CH[0].PSELP=(SAADC_CH_PSELP_CONNECT_AnalogInput<<SAADC_CH_PSELP_CONNECT_Pos)|(1u<<SAADC_CH_PSELP_PORT_Pos)|14;
     ADC->CH[0].CONFIG=(SAADC_CH_CONFIG_GAIN_Gain2_6<<SAADC_CH_CONFIG_GAIN_Pos)|(200u<<SAADC_CH_CONFIG_TACQ_Pos)|(4u<<SAADC_CH_CONFIG_TCONV_Pos);
@@ -83,6 +111,7 @@ void boot(void){
     const unsigned block=DESKTOP?FRAMES:4;
     unsigned powered_at=0,last_dma=0;
     unsigned phase=0,prev=SysTick->VAL,ms=0,frac=0,age=0,adc_age=0,button=0;
+    bool measuring=false;
     bool first=true,enabled=false,stream=!dog,waiting=false;
     unsigned bank=0,voltage=0,arrival_clock=0,expected_end=0;uint16_t seq=0;
     const unsigned period_ticks=(FRAMES*16000u+24u)/48u;
@@ -93,7 +122,7 @@ void boot(void){
         if(!DESKTOP&&ADC->EVENTS_STARTED){ADC->EVENTS_STARTED=0;ADC->TASKS_SAMPLE=1;}
         if(!DESKTOP&&ADC->EVENTS_END){
             ADC->EVENTS_END=0;ADC->TASKS_STOP=1;
-            logbook.raw_code=sense;voltage=battery_mv(sense);logbook.mv=voltage;adc_age=0;
+            measuring=false;logbook.raw_code=sense;voltage=battery_mv(sense);logbook.mv=voltage;adc_age=0;
         }
         if(frac>=mhz*1000){
             frac-=mhz*1000;ms++;logbook.ms=ms;
@@ -101,7 +130,7 @@ void boot(void){
             W->RR[0]=WDT_RR_RR_Reload;
             button=(P->IN&(1u<<9))?0:button+1;
             if(!DESKTOP){
-                if(ms==35||ms%500==0)sample();
+                if((ms==35||ms%500==0)&&!measuring){sample();measuring=true;}
                 adc_age++;
                 rx.contact=(P->IN&(1u<<3))!=0;
                 if(voltage||ms>50)tick(&rx,ms,voltage,button==40,adc_age>1200);
@@ -127,7 +156,7 @@ void boot(void){
                 for(int i=0;i<2;i++)for(unsigned j=0;j<block;j++)dma[i][j]=0;
                 next_dma(false,dma[0],block);I->EVENTS_TXPTRUPD=0;I->TASKS_START=1;enabled=true;
             }
-            bool scan=voltage>=3350 && (rx.mode==SEEK||rx.mode==SETTLE||rx.mode==RAMP||rx.mode==PLAY);
+            bool scan=voltage>=3350 && (rx.mode==SEEK||(rx.mode==REJOIN&&rx.arm)||rx.mode==SETTLE||rx.mode==RAMP||rx.mode==PLAY);
             if(waiting&&R->EVENTS_DISABLED){
                 waiting=false;
                 if(scan&&R->EVENTS_END){
@@ -140,7 +169,7 @@ void boot(void){
             // Predict the next END from the last good capture, not from late software RXEN.
             // Give END four us of lateness and don't race PHYEND->DISABLED.
             if(waiting&&rx.locked)T->TASKS_CAPTURE[3]=1;
-            bool late=waiting&&(rx.locked?(int32_t)(T->CC[3]-expected_end)>64:age>4500*mhz);
+            bool late=waiting&&(rx.locked?(int32_t)(T->CC[3]-expected_end)>64:age>SCAN_US*mhz);
             if(waiting&&(!scan||late)&&!R->EVENTS_END&&!R->EVENTS_DISABLED){
                 if(rx.locked){seq++;expected_end+=period_ticks;}else phase+=16;
                 R->TASKS_DISABLE=1;age=0;logbook.missed++;
@@ -149,10 +178,16 @@ void boot(void){
                 waiting=arm_slot(false,wire,rx.locked?seq:(uint16_t)phase,rx.id);age=0;
             }
         }
+        if(!DESKTOP&&frac<mhz*1000&&!measuring&&!waiting&&!enabled&&!rx.power&&
+           (rx.mode==OFF||rx.mode==FAULT||rx.mode==SLEEP)){
+            frac+=idle_wait(mhz,&prev);continue;
+        }
         if(!enabled||!(DESKTOP?I->EVENTS_RXPTRUPD:I->EVENTS_TXPTRUPD))continue;
         last_dma=ms;if(DESKTOP)R->SUBSCRIBE_TXEN=0;
         I->EVENTS_RXPTRUPD=0;I->EVENTS_TXPTRUPD=0;
         unsigned before=SysTick->VAL;
+        uint32_t boundary=T->CC[1];
+        T->TASKS_CAPTURE[3]=1;uint32_t lag=T->CC[3]-boundary;
         if(!first){
             if(DESKTOP){
                 Stereo input[FRAMES];
@@ -170,6 +205,13 @@ void boot(void){
             }
         }else {first=false;bank=1;}
         next_dma(DESKTOP,dma[bank],block);bank^=1;
+        T->TASKS_CAPTURE[3]=1;
+        uint32_t service=T->CC[3]-boundary;
+        if(lag>logbook.max_dma_lag_ticks)logbook.max_dma_lag_ticks=lag;
+        if(service>logbook.max_service_ticks)logbook.max_service_ticks=service;
+        if(service>=(DESKTOP?period_ticks:1344u)||boundary!=T->CC[1]){
+            logbook.late_blocks++;trip();
+        }
         unsigned elapsed=(before-SysTick->VAL)&0xffffff;
         if(elapsed>logbook.max_cycles)logbook.max_cycles=elapsed;
         if(elapsed>mhz*(DESKTOP?FRAMES*20:80))trip();

@@ -38,7 +38,7 @@ vector<Pad> pads;
 ostringstream out;
 int dirs[]={1,-1,W,-W,W+1,W-1,-W+1,-W-1};
 bool dir_forbid(const string& n){
- return n=="V33"||n=="GND"||n=="SD"||n=="BCLK"||n=="MCLK"||n=="LRCLK"||n=="BL"||n=="BR"||n=="LEFT"||n=="RIGHT"||n=="PRELEFT"||n=="PRERIGHT";
+ return n=="VA"||n=="NEG"||n=="V33"||n=="GND"||n=="SD"||n=="BCLK"||n=="MCLK"||n=="LRCLK"||n=="BL"||n=="BR"||n=="LEFT"||n=="RIGHT"||n=="PRELEFT"||n=="PRERIGHT";
 }
 bool route(Job j){
  auto a=pads[j.a];int start=a.loc,goal=pads[j.b].loc,id=a.id;
@@ -94,9 +94,10 @@ int main(int argc,char**argv){
   int x=dx(p),y=dy(p);
   if(x<9||y<10||x>831||y>991)blocked[p]=blocked[p+A]=blocked[p+2*A]=-1;
   if(x<13||y<16||x>827||y>987)via[p]=-1;
-  // Reserve antenna edge and disallow traces through module on front.
-  if(x>269&&x<571&&y<347)blocked[p]=-1;
-  if(x>269&&x<571&&y<347)via[p]=-1;
+  if(x<498&&y<109)via[p]=-1;
+  if(x<495&&y<104)blocked[p]=blocked[p+A]=blocked[p+2*A]=-1;
+  if(x>313&&x<527&&y<287)via[p]=-1;
+  if(x>337&&x<503&&y<263)blocked[p]=-1;
  }
  Pad p;
  while(db>>p.ref>>p.no>>p.name>>p.x>>p.y>>p.w>>p.h>>p.hole){
@@ -106,15 +107,6 @@ int main(int argc,char**argv){
    if(p.id>0)groups[p.id].push_back((int)pads.size());
    pads.push_back(p);
  }
- for(auto &p:pads)if(p.ref=="U1"&&(p.name=="SENSE"||p.name=="AMP_EN"||p.name=="AUDIO_EN"||p.name=="XSMT"||p.name=="ARM"||p.name=="LINK")){
-   double y=dy(p.loc)*.05;
-   out<<p.name<<" 0 12.3 "<<y<<" 10.65 "<<y<<" 0.13\n"<<p.name<<" 2 10.65 "<<y<<" 0 0 0\n";
-   stamp(10.65,y,0,0,3,p.id,false,true);
-   for(int i=214;i<=246;i++)stamp(i*.05,y,0,0,0,p.id);
-   p.loc=pt(10.65,y)+A;
- }
- out<<"V33 0 10.3 15.9 12.3 15.9 0.3\n";
- for(int i=206;i<=246;i++)stamp(i*.05,15.9,.17,.17,0,ids["V33"]);
  // Short wide returns independent of the signal router. Reserve drill and trace clearance.
  auto ground_return=[&](double x,double y,double xx,double yy,double width){
    out<<"GND 2 "<<x<<" "<<y<<" 0 0 0\nGND 0 "<<x<<" "<<y<<" "<<xx<<" "<<yy<<" "<<width<<"\n";
@@ -123,7 +115,7 @@ int main(int argc,char**argv){
  };
  ground_return(34.65,39.5,34.65,38.35,.6);
  ground_return(35.85,39.5,35.85,38.35,.6);
- ground_return(9.45,14.65,10.3,14.65,.25);
+
  vector<Job> jobs;
  for(auto &[net,group]:groups){
   auto n=pads[group.front()].name;

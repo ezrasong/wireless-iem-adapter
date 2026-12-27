@@ -21,7 +21,7 @@ command('set numdgt=12')
 rz,cz=sys.argv[1:] if len(sys.argv)==3 else ('10','100n')
 for load in [18,1e6]:
     for pf in [100,600,2000]:
-        net=f"""A3 static split rails, one OPA1622 channel
+        net=f"""A4 static split rails, one OPA1622 channel
 .include .tools/OPA1622.LIB
 Vp vp 0 3.30
 Vm vm 0 -3.20
@@ -35,7 +35,7 @@ Riso out pre .10
 Rswitch pre jack .22
 Vref ref 0 3.3
 Rp pre ref 22.1k
-Rdc pre dc 121k
+Rdc pre dc 100k
 Rpull dc ref 100k
 Cdc dc 0 2.2u
 Rz out mid {rz}

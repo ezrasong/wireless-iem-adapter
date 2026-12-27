@@ -31,7 +31,7 @@ static void test(int ppm){
     tick(&s,20003,3800,false,false);assert(s.mode==FADE);
     for(int j=0;j<144;j++)render_frame(&s);
     assert(abs(s.last_out.l)<3);
-    tick(&s,20012,3800,false,false);assert(!s.amp&&!s.power&&s.mode==SEEK);
+    tick(&s,20012,3800,false,false);assert(s.amp&&s.arm&&s.mode==REJOIN);
     tx_encode(packet,1,0,x);assert(!receive(&s,20014,packet,WIRE,true));
     tx_encode(packet,1234,0,x);assert(!receive(&s,20014,packet,WIRE,false));
     assert(receive(&s,20014,packet,WIRE,true)&&s.joins==2);

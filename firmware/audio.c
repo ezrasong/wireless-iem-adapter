@@ -23,12 +23,16 @@ void init_rx(Receiver *s,uint32_t id,uint32_t now){
     *s=(Receiver){0};s->id=id;s->pairing=!id;s->brightness=18;s->last=now;state(s,SEEK,now);
 }
 static void stop(Receiver *s,Mode m,uint32_t now){
-    s->arm=s->amp=s->power=s->unmute=s->locked=false;s->gain=0;s->last_out=(Stereo){0,0};
+    s->recovering=false;s->next_scan=0;s->arm=s->amp=s->power=s->unmute=s->locked=false;s->gain=0;s->last_out=(Stereo){0,0};
     reset_fifo(s);state(s,m,now);
 }
 void tick(Receiver *s,uint32_t now,unsigned mv,bool key,bool fault){
     // now in ms, key is a debounced edge. A fault requires deliberate restart.
     if(fault||mv<3350){s->next_scan=0;stop(s,FAULT,now);s->led=0;return;}
+    // A missing latch while armed must win over a coincident key or radio timeout.
+    if(s->arm && !s->contact && (s->mode!=SETTLE || now-s->since>=1253)){
+        stop(s,FAULT,now);return;
+    }
     if(key){
         if(s->mode==OFF||s->mode==FAULT||s->mode==SLEEP){state(s,SEEK,now);s->last=now;}
         else if(s->amp){state(s,FADE,now);s->next_scan=1;}
@@ -37,7 +41,7 @@ void tick(Receiver *s,uint32_t now,unsigned mv,bool key,bool fault){
     uint32_t age=now-s->last,d=now-s->since;
     if(s->mode==SETTLE){
         if(d>=10)s->unmute=true;
-        if(age>=2){stop(s,SEEK,now);return;}
+        if(age>=2){stop(s,s->arm?FAULT:SEEK,now);return;}
         if(d>=30)s->amp=true;
         // Charge the DC detectors at zero programme level. Reject stuck-high feedback.
         if(d>=1250&&!s->arm){
@@ -48,13 +52,20 @@ void tick(Receiver *s,uint32_t now,unsigned mv,bool key,bool fault){
             state(s,RAMP,now);
         }
     }
-    if((s->mode==RAMP||s->mode==PLAY||s->mode==FADE)&&s->arm&&!s->contact){
-        stop(s,FAULT,now);return;
-    }
     if((s->mode==RAMP||s->mode==PLAY)&&age>=2)state(s,FADE,now);
     if(s->mode==FADE&&now-s->since>=3){
+        // Never re-clock the latch for a short erasure. Continue rendering digital silence.
+        if(!s->recovering&&!s->next_scan&&s->arm&&s->contact&&s->amp&&s->unmute&&s->power){
+            s->gain=0;s->last_out=(Stereo){0,0};s->locked=false;
+            reset_fifo(s);state(s,REJOIN,now);
+        }else{
+            s->arm=s->amp=s->unmute=false;
+            if(now-s->since>=8)stop(s,s->next_scan?OFF:SEEK,now);
+        }
+    }
+    if(s->mode==REJOIN && now-s->since>=60){
         s->arm=s->amp=s->unmute=false;
-        if(now-s->since>=8){stop(s,s->next_scan?OFF:SEEK,now);s->next_scan=0;}
+        if(now-s->since>=65)stop(s,SEEK,now);
     }
     if(s->mode==SEEK&&age>30000)state(s,SLEEP,now);
     else if(s->mode==SLEEP&&d>=1800){state(s,SEEK,now);s->last=now-29750;}
@@ -67,9 +78,12 @@ bool receive(Receiver *s,uint32_t now,const uint8_t *w,unsigned len,bool crc){
     uint32_t id=get(w+2)|((uint32_t)get(w+4)<<16);
     if(!id||(!s->pairing&&id!=s->id)){s->rejected++;return false;}
     uint16_t seq=get(w+6);
+    if(s->mode==REJOIN && (!s->arm||!s->contact||!s->power||now-s->since>=60))return false;
     if(!s->locked){
+        bool warm=s->mode==REJOIN;
+        if(warm){s->warm_joins++;s->recovering=true;}
         s->id=id;s->pairing=false;s->locked=true;s->joins++;s->power=true;
-        reset_fifo(s);state(s,SETTLE,now);s->expect=seq;
+        reset_fifo(s);state(s,warm?RAMP:SETTLE,now);s->expect=seq;
     }
     // Until VA and I2S have started, track the sender without building a stale queue.
     if(s->mode==SETTLE && now-s->since<5){
@@ -142,7 +156,7 @@ Stereo render_frame(Receiver *s){
     uint32_t prev=s->frac;
     s->frac+=34359738u+(int32_t)(s->correction*4294967296.f);
     s->rd=(uint16_t)(s->rd+1+(s->frac<prev));
-    if(s->mode==RAMP){s->gain+=1.f/480;if(s->gain>=1){s->gain=1;s->mode=PLAY;}}
+    if(s->mode==RAMP){s->gain+=1.f/480;if(s->gain>=1){s->gain=1;s->recovering=false;s->mode=PLAY;}}
     if(!s->amp)return (Stereo){0,0};
     s->last_out=(Stereo){clip(l*s->gain),clip(r*s->gain)};return s->last_out;
 }

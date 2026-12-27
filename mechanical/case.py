@@ -1,4 +1,4 @@
-﻿"""Run with FreeCAD 1.1 bin/python.exe, project root. Coordinates follow STEP export."""
+"""Run with FreeCAD 1.1 bin/python.exe, project root. Coordinates follow STEP export."""
 import FreeCAD as F, Part, MeshPart, json, itertools, sys
 from pathlib import Path
 V=F.Vector
@@ -18,7 +18,7 @@ def make(name,fdm):
     out=Path('mechanical')/('FDM' if fdm else 'PA12')/name
     out.mkdir(parents=True,exist_ok=True)
     pcb=Part.read('manufacturing/HOLD/'+name+'/'+name+'.step')
-    # PCB at z=0, antenna at y=0..6. 5 mm pack, no screws over cell.
+    # PCB at z=0, antenna over y=0..-5. 5 mm pack, no screws over cell.
     wall=1.35 if fdm else 1.15
     gap=.37 if fdm else .22
     top=8.35;bot=-7.6 if rx else -2.9
@@ -51,12 +51,12 @@ def make(name,fdm):
         if y<0 or not rx:shell=shell.cut(cyl(x,y,bot-1,1.34,1.86))
     lid=shell.common(box(-10,-60,seam,65,80,15))
     rear=shell.common(box(-10,-60,bot-1,65,80,seam-bot+1))
-    # edge stops formed from floor for a protected LP503035 dimensional proxy
+    # edge stops formed from floor for a DNK 503540 maximum listed length proxy
     if rx:
-        for x in [6.45,38.45]:
-            for y in [-40,-13]:
+        for x in [3.15,40.15]:
+            for y in [-41,-17]:
                 rear=rear.fuse(box(x,y,bot+wall-.1,1.1,6,2.35))
-        for y in [-43.85,-4.85]:
+        for y in [-51.35,-6.45]:
             for x in [11,28]:
                 rear=rear.fuse(box(x,y,bot+wall-.1,6,1.1,2.35))
     # opening through the floor of the button guide. Plunger captive under roof
@@ -71,10 +71,12 @@ def make(name,fdm):
         for x,y in holes[:2]:
             clip=clip.cut(cyl(x,y,bot-4,.83,5)).cut(cyl(x,y,bot-2.1,1.53,1.25))
         parts['clip']=clip.removeSplitter()
+    # Die-cut insulation study. No rigid pressure pad on the cell.
+    if rx:parts['separator']=rounded(4.35,-50.15,-.45,35.7,43.6,.15,1.)
     for key,s in parts.items():write(s,out/key)
-    if rx:parts['pack-envelope']=box(8,-42.3,-6.08,30,37,5)
+    if rx:parts['pack-envelope']=box(4.7,-49.85,-6.08,35,43,5)
     parts['board']=pcb
-    delta={'rear':-11,'cover':20,'button':9,'lightpipe':9,'clip':-19,'pack-envelope':-4,'board':1}
+    delta={'rear':-11,'cover':20,'button':9,'lightpipe':9,'clip':-19,'pack-envelope':-4,'separator':-1,'board':1}
     # Check solids individually to avoid compound Boolean errors in vendor models.
     clashes={};vol={}
     for a,b in itertools.combinations(parts,2):

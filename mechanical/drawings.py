@@ -1,4 +1,4 @@
-"""Create vector dimension sheets and coordinate-keyed board maps from the A3 database."""
+"""Create vector dimension sheets and coordinate-keyed board maps from the A4 database."""
 from reportlab.pdfgen.canvas import Canvas
 from reportlab.lib.colors import HexColor as col
 from reportlab.lib.pagesizes import A3,landscape
@@ -14,7 +14,7 @@ def label(x,y,s,size=10,color=ink,align='left',bold=False):
 def line(x,y,u,v,color=gray):
     c.setStrokeColor(col(color));c.setLineWidth(.7);c.line(x,y,u,v)
 def head(title):
-    label(45,791,'A3     /     WIRELESS STEREO     +     ENGINEERING REVIEW',11,accent,bold=True)
+    label(45,791,'A4     /     WIRELESS STEREO     +     ENGINEERING REVIEW',11,accent,bold=True)
     label(45,747,title,28,bold=True)
     label(W-45,791,'HOLD     /     UNTESTED',11,amber,'right',True)
     line(45,725,W-45,725);line(45,54,W-45,54)
@@ -52,7 +52,7 @@ label(553,246,'04    MOUNTING   /   BOTH VARIANTS',12,accent,bold=True)
 for i,t in enumerate(['Connector centres from left 14 and 35. USB window 14 x 5.65 at Z +0.03. Jack Ø7.4 at Z +4.095.',
     'Rear screw XY, viewed through cover from lower left    (8, 56.3)  (40, 56.3)  (1.49, 8.7)  (46.51, 8.7)',
     'Four Ø1.62 clear holes and Ø1.10 trial pilots. Top pair also secures the detachable clip on RX.',
-    'RX pack envelope 30 x 37 x 5. Verify leads, insulating films and manufacturer expansion allowance.',
+    'RX pack envelope 35 x 43 x 5. Separator 35.7 x 43.6 x 0.15 R1. Verify leads and cell growth.',
     'FDM variant has a 1.35 floor and 0.37 lateral clearance. Print the screw and port region as a coupon first.',
     'Full part geometry is controlled by case.py and STEP. No fastener, cable or battery approval implied.']):
     label(553,218-22*i,t,10)
@@ -64,8 +64,8 @@ for rx in (True,False):
     items=parts(rx)
     def plan(start):
         c.setStrokeColor(col(ink));c.rect(x,y-50*s,42*s,50*s)
-        c.setFillColor(col('#E4F4EF'));c.rect(x+12.3*s,y-17.2*s,17.4*s,23.2*s,fill=1)
-        label(x+21*s,y+26,'RF   /   OVERHANG 6',10,accent,'center',True)
+        c.setFillColor(col('#E4F4EF'));c.rect(x+16*s,y-14*s,10*s,14*s,fill=1)
+        label(x+21*s,y+26,'RF   /   FLUSH EDGE',10,accent,'center',True)
         dim(x,y-50*s-15,x+42*s,y-50*s-15,'42')
         dim(x-15,y-50*s,x-15,y,'50')
         for row in Path('hardware',b,'pads.txt').read_text().splitlines():

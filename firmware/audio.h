@@ -10,14 +10,16 @@
 #define PRIME 88
 #define TARGET 82
 #endif
+// Remain on one channel for a complete eight-dwell cycle plus 1 ms guard.
+#define SCAN_US ((128u*FRAMES*1000u+47u)/48u+1000u)
 #define WIRE (8+4*FRAMES)
 typedef struct { int16_t l,r; } Stereo;
-typedef enum { OFF, SEEK, SETTLE, RAMP, PLAY, FADE, SLEEP, FAULT } Mode;
+typedef enum { OFF, SEEK, SETTLE, RAMP, PLAY, FADE, SLEEP, FAULT, REJOIN } Mode;
 typedef struct {
     uint32_t id, last, next_scan, since;
     uint16_t expect,rd,wr;
-    uint32_t lost, late, rejected, overruns, underruns, joins;
-    bool primed, locked, pairing, power, amp, unmute, arm, contact;
+    uint32_t lost, late, rejected, overruns, underruns, joins, warm_joins;
+    bool primed, locked, pairing, power, amp, unmute, arm, contact, recovering;
     uint8_t brightness,led;
     Mode mode;
     uint32_t frac, acquired;
