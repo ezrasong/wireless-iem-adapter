@@ -6,7 +6,9 @@ from pathlib import Path
 import sys
 sys.path.insert(0,'hardware')
 from design import parts,bench_parts
-bench="bench" in sys.argv
+a10="a10" in sys.argv
+if a10:from rev10 import protected_rx
+bench=a10 or "bench" in sys.argv
 W,H=landscape(A3)
 ink='#182F42';gray='#627987';accent='#06665F';amber='#AD4B14'
 def label(x,y,s,size=10,color=ink,align='left',bold=False):
@@ -15,7 +17,7 @@ def label(x,y,s,size=10,color=ink,align='left',bold=False):
 def line(x,y,u,v,color=gray):
     c.setStrokeColor(col(color));c.setLineWidth(.7);c.line(x,y,u,v)
 def head(title):
-    label(45,791,('A6' if bench else 'A5')+'     /     WIRELESS STEREO     +     ENGINEERING REVIEW',11,accent,bold=True)
+    label(45,791,('A10' if a10 else 'A6' if bench else 'A5')+'     /     WIRELESS STEREO     +     ENGINEERING REVIEW',11,accent,bold=True)
     label(45,747,title,28,bold=True)
     label(W-45,791,'HOLD     /     UNTESTED',11,amber,'right',True)
     line(45,725,W-45,725);line(45,54,W-45,54)
@@ -59,13 +61,13 @@ if not bench:
         'Full part geometry is controlled by case.py and STEP. No fastener, cable or battery approval implied.']):
         label(553,218-22*i,t,10)
     c.showPage();c.save()
-for rx in (True,False):
+for rx in ((True,) if a10 else (True,False)):
     b='receiver' if rx else 'transmitter' 
-    if bench:b='bench_rx' if rx else 'bench_tx'
-    out=Path('manufacturing/A6-HOLD' if bench else 'manufacturing/HOLD')/b
+    if bench:b='bench_rx10' if a10 else 'bench_rx' if rx else 'bench_tx'
+    out=Path('manufacturing/A10-HOLD' if a10 else 'manufacturing/A6-HOLD' if bench else 'manufacturing/HOLD')/b
     c=Canvas(str(out/'assembly.pdf'),pagesize=(W,H));head(b.capitalize()+'   /   top assembly')
     x,y,s=78,614,10.5
-    items=bench_parts(rx) if bench else parts(rx)
+    items=protected_rx() if a10 else bench_parts(rx) if bench else parts(rx)
     def plan(start):
         c.setStrokeColor(col(ink));c.rect(x,y-50*s,42*s,50*s)
         if not bench:c.setFillColor(col('#E4F4EF'));c.rect(x+16*s,y-14*s,10*s,14*s,fill=1)

@@ -36,10 +36,10 @@ void configure_timing(bool desktop){
     T->TASKS_START=1;
 }
 void apply_rx(const Receiver *s,unsigned pwm_phase){
-    bool unmute=s->unmute&&s->power,amp=s->amp&&unmute,arm=s->arm&&amp;
+    bool unmute=s->unmute&&s->power,amp=s->amp&&s->power,arm=s->arm&&amp&&unmute;
     if(!arm)drive(ARM_PIN,false);
-    if(!amp)drive(AMP_PIN,false);
     if(!unmute)drive(XSMT_PIN,false);
+    if(!amp)drive(AMP_PIN,false);
     drive(VA_PIN,s->power);
     if(unmute)drive(XSMT_PIN,true);
     if(amp)drive(AMP_PIN,true);

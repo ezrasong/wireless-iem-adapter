@@ -49,8 +49,16 @@ const uint32_t personality[]={
 #define T NRF_TIMER20_S
 #define W NRF_WDT30_S
 extern void configure_timing(bool desktop);
+#ifdef XIAO_BENCH
+// A10 only: R18 158k / R19 10k, 900 mV reference, single ended gain 2.
+#define SENSE_GAIN SAADC_CH_CONFIG_GAIN_Gain2
+#define NOMINAL_Q16 120960
+#else
+#define SENSE_GAIN SAADC_CH_CONFIG_GAIN_Gain2_6
+#define NOMINAL_Q16 86400
+#endif
 #ifndef BAT_GAIN_Q16
-#define BAT_GAIN_Q16 86400
+#define BAT_GAIN_Q16 NOMINAL_Q16
 #define BAT_OFFSET_Q16 0
 #endif
 static unsigned battery_mv(int raw){
@@ -131,7 +139,7 @@ static unsigned idle_wait(unsigned mhz,unsigned *prev){
 }
 static void sample(void){
     ADC->CH[0].PSELP=(SAADC_CH_PSELP_CONNECT_AnalogInput<<SAADC_CH_PSELP_CONNECT_Pos)|(1u<<SAADC_CH_PSELP_PORT_Pos)|(SENSE_PIN&31);
-    ADC->CH[0].CONFIG=(SAADC_CH_CONFIG_GAIN_Gain2_6<<SAADC_CH_CONFIG_GAIN_Pos)|(200u<<SAADC_CH_CONFIG_TACQ_Pos)|(4u<<SAADC_CH_CONFIG_TCONV_Pos);
+    ADC->CH[0].CONFIG=(SENSE_GAIN<<SAADC_CH_CONFIG_GAIN_Pos)|(200u<<SAADC_CH_CONFIG_TACQ_Pos)|(4u<<SAADC_CH_CONFIG_TCONV_Pos);
     ADC->RESOLUTION=SAADC_RESOLUTION_VAL_12bit;ADC->ENABLE=1;
     ADC->RESULT.PTR=(uint32_t)&sense;ADC->RESULT.MAXCNT=2;
     ADC->EVENTS_STARTED=ADC->EVENTS_END=0;ADC->TASKS_START=1;

@@ -43,12 +43,30 @@ def execute(raw,mode='ready',debug=False):
     put(P0+12,1)
     m.reg_write(UC_ARM_REG_SP,get(0))
     log=sym['logbook'];events=[]
+    active=mode in ('play_stop','link_drop','no_link')
+    next_rx=None;levels={};changes=[];seen=set()
     dma=mode in ('tx_trace','tx_tail')
     n=get(sym['personality']+12)
     sys_reads=0;blocks=0;subscribed=False;step=0;slot=0
     tick=0;cycles=0;reads=0;iterations=0
     def mmio(m,kind,a,size,v,user):
         nonlocal tick,cycles,reads,iterations,blocks,subscribed,step,slot,sys_reads
+        nonlocal next_rx
+        if active:
+            ms=get(log+12)
+            if kind==u.UC_MEM_READ:
+                if a==P0+12:put(a,int(not (80<=ms<160 or 1460<=ms<1550)))
+                if a==P2+12:put(a,16 if levels.get('arm') and mode!='no_link' and not (mode=='link_drop' and ms>=1440) else 0)
+                if a==0x500dd114 and next_rx is not None and cycles//4>=next_rx:
+                    put(a,1);put(TIM+0x544,next_rx);next_rx+=1344
+            elif kind==u.UC_MEM_WRITE:
+                if a==0x500dd000 and v:next_rx=cycles//4
+                if a==0x500dd004 and v:next_rx=None;put(0x500dd108,1)
+                for (port,bit),label in { (P1,32):'va',(P1,64):'amp',(P2,2):'arm',(P2,4):'xsmt' }.items():
+                    if a in (port+4,port+8) and v==bit:
+                        new=a==port+4
+                        if levels.get(label,False)!=new:changes.append((ms,label,new))
+                        levels[label]=new
         if kind==u.UC_MEM_READ:
             if dma and a==P0+12:put(P0+12,int(get(log+12)<60))
             if dma and a==0x500dd104:
@@ -67,6 +85,7 @@ def execute(raw,mode='ready',debug=False):
                     sys_reads+=1
                     if (sys_reads-2)%3==0 and get(log+12)<2502:cycles+=64000
                     else:cycles+=32
+                elif active:cycles+=1024
                 else:cycles+=12800
                 put(a,-cycles&0xffffff)
         if debug:print('w' if kind==u.UC_MEM_WRITE else 'r',hex(a),hex(v),hex(m.reg_read(UC_ARM_REG_PC)))
@@ -84,7 +103,8 @@ def execute(raw,mode='ready',debug=False):
                     step+=1
                     put(TIM+0x54c,tick+step*16)
                 else:
-                    tick+=16000
+                    if active:tick=cycles//4
+                    else:tick+=16000
                     put(TIM+0x54c,tick)
                 if probe:
                     if iterations==2:
@@ -97,7 +117,7 @@ def execute(raw,mode='ready',debug=False):
             if a==ADC:put(ADC+256,1)
             if a==ADC+4:
                 if mode!='adc_stuck':
-                    m.mem_write(sym['sense'],pack('<H',2882 if mode in ('held_rx','dog_rx') else 0))
+                    m.mem_write(sym['sense'],pack('<H',2059 if active or mode in ('held_rx','dog_rx') else 0))
                     put(ADC+0x104,1)
             if a==TIM and mode=='ready':m.emu_stop()
             if probe and a==WDT+0x600 and get(sym['report']+20)==4:m.emu_stop()
@@ -107,6 +127,11 @@ def execute(raw,mode='ready',debug=False):
         def reached(m,k,a,n,v,d):
             if v>=90:m.emu_stop()
         m.hook_add(u.UC_HOOK_MEM_WRITE,reached,begin=log+12,end=log+12)
+    if active:
+        def progress(m,k,a,n,v,d):
+            if v:seen.add(get(log+64))
+            if v>=(1520 if mode=='play_stop' else 1450):m.emu_stop()
+        m.hook_add(u.UC_HOOK_MEM_WRITE,progress,begin=log+12,end=log+12)
     for start,end in [(0x50000000,0x501fffff),(0xe000e000,0xe000ffff)]:
         m.hook_add(u.UC_HOOK_MEM_READ|u.UC_HOOK_MEM_WRITE,mmio,begin=start,end=end)
     def at_c(m,a,size,usr):
@@ -121,9 +146,13 @@ def execute(raw,mode='ready',debug=False):
     m.hook_add(u.UC_HOOK_CODE,at_c,begin=addr,end=addr)
     try:
         addr=get(4)
-        for w in range(140):
-            m.emu_start(addr,0x180000,count=4000000 if dma else 300000)
+        for w in range(300 if active else 140):
+            m.emu_start(addr,0x180000,count=100000000 if active else 4000000 if dma else 300000)
             addr=m.reg_read(UC_ARM_REG_PC)|1
+            if active:
+                if get(log+12)>=(1520 if mode=='play_stop' else 1450):break
+                if m.mem_read(addr-3,2)==bytes([48,191]):cycles+=64000
+                continue
             if mode not in ('uv','adc_stuck','held_rx','dog_rx') or get(log+12)>=90:break
             if m.mem_read(addr-3,2)!=b'\x30\xbf':break
     except u.UcError:
@@ -139,11 +168,24 @@ def execute(raw,mode='ready',debug=False):
         assert trace['completed']==2048-int(mode=='tx_tail')
         return
     assert all(a not in (RADIO,RADIO+4,RADIO+8) and (a!=RADIO+0x100 or v==0) for a,v in events)
+    if active:
+        print(mode,'ms',get(log+12),'modes',sorted(seen),'edges',changes,'blocks',get(log+28))
+        assert get(log+28)>14000 and get(log+36)==0 and get(log+52)==0 and not any(levels.values())
+        assert (4 in seen)==(mode!='no_link')
+        assert [k for t,k,v in changes if v]==['va','xsmt','amp','arm']
+        off={k:t for t,k,v in changes if not v}
+        assert len(changes)==8 and off['arm']==off['xsmt']
+        if mode=='play_stop':
+            assert off['amp']==off['xsmt']+4 and off['va']==off['amp']+1 and get(log+64)==0
+        else:assert len(set(off.values()))==1 and get(log+64)==7
+        return
     if not tx and xiao:
         assert not any((a==P1+4 and v&0x60) or (a==P2+4 and v&6) for a,v in events)
     if local or probe and mode!='cancel':
         assert (P2+4,8) not in events
     if mode in ('uv','adc_stuck','held_rx','dog_rx'):
+        # nRF54L15 CH0 P1.04, internal 0.9 V, gain 2, single-ended, 12-bit.
+        assert (ADC+0x510,0x40000104) in events and (ADC+0x518,0x40c80000) in events
         assert get(log+12)>=90 and (ADC+4,1) in events
         assert get(log+64)==(0 if mode=='held_rx' else 7)
         assert get(log+32)==(3800 if mode in ('held_rx','dog_rx') else 0),get(log+32)
@@ -189,12 +231,13 @@ def main():
         modes=['ready']
         if 'probe' in str(p):modes+=['no_id','no_permit','held','change_id','cancel']
         if 'local' in str(p) and p.stem=='receiver':modes+=['uv','adc_stuck','held_rx','dog_rx']
+        if 'xiao-local-10' in str(p) and p.stem=='receiver':modes+=['play_stop','link_drop','no_link']
         if 'xiao-rf' in str(p) and 'trace' in str(p) and p.stem=='transmitter':modes+=['tx_trace','tx_tail']
         for mode in modes:execute(raw,mode)
         count+=len(modes)
         rows.append([p.as_posix(),hashlib.sha256(raw).hexdigest(),signature,' '.join(modes)])
-    assert count==62
+    assert count==65
     with Path('firmware/build/arm-reset.csv').open('w',newline='') as f:
         w=csv.writer(f);w.writerow(['ELF','SHA256','entry','synthetic_modes_passed']);w.writerows(rows)
-    print('A9 reset | 22 ELF entry paths, poisoned RAM, reset reasons, four local RX and 30 probe controls | six TX trace runs | 62 synthetic runs passed')
+    print('A10 reset | 22 ELF entry paths, poisoned RAM, reset reasons, four local RX and 30 probe controls | six TX trace runs | three linked RX sequencing tests | 65 synthetic runs passed')
 if __name__=='__main__':main()

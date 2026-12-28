@@ -1,4 +1,4 @@
-param([switch]$Bench,[string]$Bin="$pwd/.tools/k/bin")
+param([switch]$A10,[switch]$Bench,[string]$Bin="$pwd/.tools/k/bin")
 $ErrorActionPreference="Stop"
 $env:KICAD10_3DMODEL_DIR=(Resolve-Path "$Bin/../share/kicad/3dmodels").Path
 $env:KICAD10_FOOTPRINT_DIR=(Resolve-Path "$Bin/../share/kicad/footprints").Path
@@ -9,6 +9,7 @@ function Invoke-KicadExport {
 $boards='receiver','transmitter'
 $folder='HOLD'
 if($Bench){ $boards='bench_rx','bench_tx'; $folder='A6-HOLD' }
+if($A10){ $boards=@('bench_rx10'); $folder='A10-HOLD' }
 foreach ($b in $boards) {
     $base="hardware/$b/$b"
     $pcb="$base.kicad_pcb"

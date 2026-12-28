@@ -1,0 +1,14 @@
+scope,allowance_only,low_CAD,high_CAD
+pair,XIAO pair at USD 9.90 x2 with 1.35..1.50 assumed CAD/USD,26.73,29.7
+pair,ADC TCXO DAC amplifier,22,50
+pair,2 PhotoMOS,28,55
+pair,LDO charge pump comparators latch,8,22
+pair,precision C R protection jacks,12,30
+pair,PCB share and wire,10,24
+setup,stencils panel excess boards,45,145
+setup,load fixture cradles screening extras,12,42
+setup,freight handling,15,55
+pair,A10 three added ICs and ten added passives plus changed divider and selection allowance,4,14
+pair,subtotal,110.73,224.70
+setup,subtotal,72,242
+first,total before taxes and instruments,182.73,466.70

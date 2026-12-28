@@ -1,6 +1,8 @@
 """FreeCAD command line. Open dielectric cradle, no clips over metrology surfaces."""
 from pathlib import Path
 from itertools import product
+import sys
+a10="a10" in sys.argv
 import json,FreeCAD as F,Part,MeshPart
 def box(x,y,z,w,d,h):return Part.makeBox(w,d,h,F.Vector(x,y,z))
 out=Path('mechanical/bench')
@@ -19,11 +21,11 @@ for x in (-6.8,45.2):
     for y in (-34,-26,-20,-12):cradle=cradle.cut(box(x,y,-6,3.6,2,5))
 cradle=cradle.removeSplitter()
 assert cradle.isValid() and len(cradle.Solids)==1
-cradle.exportStep(str(out/'cradle.step'))
-MeshPart.meshFromShape(Shape=cradle,LinearDeflection=.04,AngularDeflection=.15,Relative=False).write(str(out/'cradle.stl'))
+if not a10:cradle.exportStep(str(out/'cradle.step'))
+if not a10:MeshPart.meshFromShape(Shape=cradle,LinearDeflection=.04,AngularDeflection=.15,Relative=False).write(str(out/'cradle.stl'))
 checks={}
-for board in ['bench_rx','bench_tx']:
-    pcb=Part.read(str(Path('manufacturing/A6-HOLD',board,board+'.step')))
+for board in (['bench_rx10'] if a10 else ['bench_rx','bench_tx']):
+    pcb=Part.read(str(Path('manufacturing/A10-HOLD' if a10 else 'manufacturing/A6-HOLD',board,board+'.step')))
     assert pcb.isValid() and len(pcb.Solids)>20
     # Bound clipped leads and meniscus below the laminate, nominal assembly datum.
     joints=[]
@@ -44,5 +46,5 @@ assert min(residual)>0
 checks['centered_min_side_clearance_mm']=round(min(residual),3)
 checks['J3_min_rail_clearance_mm']=round(2.5-1.0-.95-.15-.2,3)
 assert checks['J3_min_rail_clearance_mm']>0
-(out/'fit.json').write_text(json.dumps(checks,indent=2))
+(out/('fit10.json' if a10 else 'fit.json')).write_text(json.dumps(checks,indent=2))
 print(checks)

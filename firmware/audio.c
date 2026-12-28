@@ -59,12 +59,15 @@ void tick(Receiver *s,uint32_t now,unsigned mv,bool key,bool fault){
             s->gain=0;s->last_out=(Stereo){0,0};s->locked=false;
             reset_fifo(s);state(s,REJOIN,now);
         }else{
-            s->arm=s->amp=s->unmute=false;
+            // A10: XSMT also drops CLEAR. Let both contacts open before EN.
+            s->arm=s->unmute=false;
+            if(now-s->since>=7)s->amp=false;
             if(now-s->since>=8)stop(s,s->next_scan?OFF:SEEK,now);
         }
     }
     if(s->mode==REJOIN && now-s->since>=60){
-        s->arm=s->amp=s->unmute=false;
+        s->arm=s->unmute=false;
+        if(now-s->since>=64)s->amp=false;
         if(now-s->since>=65)stop(s,SEEK,now);
     }
     if(s->mode==SEEK&&age>30000)state(s,SLEEP,now);

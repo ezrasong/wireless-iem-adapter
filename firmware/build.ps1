@@ -16,7 +16,9 @@ if(!$PairId){
 $PairId | Set-Content -Encoding ascii $identity
 $defines=@("-DPAIR_ID=${PairId}u")
 if($Calibration){
-    $fit=python firmware/calibrate.py $Calibration
+    $options=@()
+    if($Xiao){$options+='--a10'}
+    $fit=python firmware/calibrate.py $Calibration @options
     if($LASTEXITCODE -ne 0){throw "Battery calibration rejected"}
     $defines+=$fit.Split(" ")
 }

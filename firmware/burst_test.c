@@ -62,8 +62,26 @@ int main(void){
     Stereo x[FRAMES]={0};uint8_t w[WIRE];tx_encode(w,PAIR,0,x);
     assert(receive(&s,59,w,WIRE,true)&&s.recovering);
     tick(&s,61,3800,false,false);tick(&s,64,3800,false,false);
-    assert(!s.arm&&!s.amp&&s.mode==FADE);
+    assert(!s.arm&&s.amp&&!s.unmute&&s.mode==FADE);
+    tick(&s,68,3800,false,false);assert(!s.amp&&s.power);
     tick(&s,69,3800,false,false);
     assert(!s.power&&!s.recovering&&s.mode==SEEK);
+    for(int key=0;key<=1;key++){
+        prime(&s);if(!key){s.mode=REJOIN;s.locked=false;}
+        unsigned clear=key?3:60;
+        for(unsigned t=0;t<=clear+5;t++){
+            tick(&s,t,3800,key&&t==0,false);
+            assert(s.arm==(t<clear)&&s.unmute==s.arm);
+            assert(s.amp==(t<clear+4)&&s.power==(t<clear+5));
+            if(t==clear){
+                assert(!receive(&s,t,w,WIRE,true));
+                Receiver interrupted=s;
+                tick(&interrupted,t+1,3800,false,true);
+                assert(!interrupted.power&&!interrupted.amp&&interrupted.mode==FAULT);
+                s.contact=false;
+            }
+        }
+        assert(s.mode==(key?OFF:SEEK));
+    }
     printf("PASS %u-frame 144 burst cases, failed re-prime, stuck-low feedback and off while searching\n",FRAMES);
 }

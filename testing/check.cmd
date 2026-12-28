@@ -28,6 +28,10 @@ python firmware\calibrate.py --self-test || exit /b 1
 python simulation\radio_margin.py || exit /b 1
 python simulation\output_path.py || exit /b 1
 python simulation\output_path.py bench || exit /b 1
+python simulation\output_path.py a10 || exit /b 1
+python simulation\shutdown10.py || exit /b 1
+python testing\power10.py || exit /b 1
+python testing\a10.py || exit /b 1
 python simulation\guard.py || exit /b 1
 python simulation\guard8.py || exit /b 1
 python testing\dc8.py || exit /b 1

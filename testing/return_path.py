@@ -28,7 +28,7 @@ def assess(data,side,freq,rl,rr,unc_uv):
         fit_residual_uVrms=(1e6*residual).tolist(),separation_lower_dB=float(bound),
         observed_margin_over_80dB=float(bound-80))
 def test():
-    model=json.loads(Path('simulation/output-bench.json').read_text())
+    model=json.loads(Path('simulation/output-a10.json').read_text())
     l,r=[model[k]['total_ohms_typ_excluding_return_contacts_solder'] for k in ('LEFT','RIGHT')]
     rows=[]
     for name in ['L','R']:

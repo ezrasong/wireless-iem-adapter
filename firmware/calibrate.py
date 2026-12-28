@@ -1,7 +1,7 @@
-﻿"""Fit battery sense from a battery simulator log. No cell. Synthetic self-test never writes a calibration."""
+"""Fit battery sense from a battery simulator log. No cell. Synthetic self-test never writes a calibration."""
 from pathlib import Path
 import csv,sys,statistics
-def fit(rows):
+def fit(rows,nominal=86400):
     groups={}
     for r in rows:
         mv=int(r['meter_mv']);count=int(r['raw_code'])
@@ -16,7 +16,7 @@ def fit(rows):
     # Fixed-point gain, signed offset, both in Q16 mV. Verify all captures including held-out midpoint.
     a=round(65536*(volts[-1]-volts[0])/(codes[-1]-codes[0]))
     b=round(volts[0]*65536-codes[0]*a)
-    if abs(a/86400-1)>.04 or abs(b)>65536*80:raise ValueError('unexpected gain or offset')
+    if abs(a/nominal-1)>.04 or abs(b)>65536*80:raise ValueError('unexpected gain or offset')
     err=max(abs(((raw*a+b+32768)>>16)-mv) for mv,seq in groups.items() for raw in seq)
     if err>15:raise ValueError('error exceeds 15 mV screen')
     return a,b,err
@@ -29,8 +29,15 @@ if __name__=='__main__':
             try:fit(bad)
             except ValueError:continue
             raise AssertionError('bad input accepted')
+        scaled=[dict(meter_mv=v,raw_code=round(v*65536/120960)+e) for v in (3200,3700,4200) for e in [-1,1]*4]
+        assert fit(scaled,120960)[2]<=4
+        for samples,nominal in [(scaled,86400),(rows,120960)]:
+            try:fit(samples,nominal)
+            except ValueError:continue
+            raise AssertionError('accepted wrong divider')
+        print('A10 gain and both wrong-divider refusals passed')
         print('Battery Q16 synthetic calibration and three rejection tests passed')
     else:
-        with open(sys.argv[1],encoding='utf-8-sig') as f:a,b,e=fit(csv.DictReader(f))
+        with open(sys.argv[1],encoding='utf-8-sig') as f:a,b,e=fit(csv.DictReader(f),120960 if sys.argv[2:]==['--a10'] else 86400)
         print(f'-DBAT_GAIN_Q16={a} -DBAT_OFFSET_Q16={b}')
         print(f'max calibration residual {e} mV',file=sys.stderr)

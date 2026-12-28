@@ -1,0 +1,119 @@
+card,ref,value,review_MPN,catalog_lead,source,disposition
+bench_tx,C3,2u2,CL10A225KO8NNNC,C23630,https://www.lcsc.com/product-detail/C23630.html,HOLD catalog lead only
+bench_tx,C4,2u2,CL10A225KO8NNNC,C23630,https://www.lcsc.com/product-detail/C23630.html,HOLD catalog lead only
+bench_tx,C5,100n,CC0603KRX7R9BB104,C14663,https://www.lcsc.com/product-detail/C14663.html,HOLD catalog lead only
+bench_tx,C6,100n,CC0603KRX7R9BB104,C14663,https://www.lcsc.com/product-detail/C14663.html,HOLD catalog lead only
+bench_tx,C7,10u,CL21A106KAYNNNE,C15850,https://www.lcsc.com/product-detail/C15850.html,HOLD catalog lead only
+bench_tx,C8,100n,CC0603KRX7R9BB104,C14663,https://www.lcsc.com/product-detail/C14663.html,HOLD catalog lead only
+bench_tx,C9,4u7,CL21A475KAQNNNE,C1779,https://www.lcsc.com/product-detail/C1779.html,HOLD catalog lead only
+bench_tx,C10,100n,CC0603KRX7R9BB104,C14663,https://www.lcsc.com/product-detail/C14663.html,HOLD catalog lead only
+bench_tx,C11,4u7,CL21A475KAQNNNE,C1779,https://www.lcsc.com/product-detail/C1779.html,HOLD catalog lead only
+bench_tx,C12,4u7,CL21A475KAQNNNE,C1779,https://www.lcsc.com/product-detail/C1779.html,HOLD catalog lead only
+bench_tx,C13,4u7,CL21A475KAQNNNE,C1779,https://www.lcsc.com/product-detail/C1779.html,HOLD catalog lead only
+bench_tx,C14,680p,0603CG681J500NT,C327426,https://www.lcsc.com/product-detail/C327426.html,HOLD catalog lead only
+bench_tx,C15,680p,0603CG681J500NT,C327426,https://www.lcsc.com/product-detail/C327426.html,HOLD catalog lead only
+bench_tx,D4,PESD12VL1BA,PESD12VL1BA,C2827689,https://www.lcsc.com/product-detail/C2827689.html,HOLD catalog lead only
+bench_tx,D5,PESD12VL1BA,PESD12VL1BA,C2827689,https://www.lcsc.com/product-detail/C2827689.html,HOLD catalog lead only
+bench_tx,J2,PJ-320D-4A,PJ-320D-4A,C95562,https://www.lcsc.com/product-detail/C95562.html,HOLD catalog lead only
+bench_tx,R4,33,RT0603BRD0733RL,C861332,https://www.lcsc.com/product-detail/C861332.html,HOLD catalog lead only
+bench_tx,R5,6k81,RT0603BRD076K81L,C861538,https://www.lcsc.com/product-detail/C861538.html,HOLD catalog lead only
+bench_tx,R6,6k81,RT0603BRD076K81L,C861538,https://www.lcsc.com/product-detail/C861538.html,HOLD catalog lead only
+bench_tx,R7,1k20,RT0603BRB071K2L,C860190,https://www.lcsc.com/product-detail/C860190.html,HOLD catalog lead only
+bench_tx,R8,1k20,RT0603BRB071K2L,C860190,https://www.lcsc.com/product-detail/C860190.html,HOLD catalog lead only
+bench_tx,U3,PCM1808PWR,PCM1808PWR,C55513,https://www.lcsc.com/product-detail/C55513.html,HOLD catalog lead only
+bench_tx,Y1,ECS-TXO-3225-122.8-TR,ECS-TXO-3225-122.8-TR,C2451121,https://www.lcsc.com/product-detail/C2451121.html,HOLD exact catalog lead only
+bench_rx10,J2,PJ-320D-4A,PJ-320D-4A,C95562,https://www.lcsc.com/product-detail/C95562.html,HOLD catalog lead only
+bench_rx10,D4,PESD5V0S1BA,PESD5V0S1BAF,C552564,https://www.lcsc.com/product-detail/C552564.html,HOLD catalog lead only
+bench_rx10,D5,PESD5V0S1BA,PESD5V0S1BAF,C552564,https://www.lcsc.com/product-detail/C552564.html,HOLD catalog lead only
+bench_rx10,C3,2u2,CL10A225KO8NNNC,C23630,https://www.lcsc.com/product-detail/C23630.html,HOLD catalog lead only
+bench_rx10,C4,2u2,CL10A225KO8NNNC,C23630,https://www.lcsc.com/product-detail/C23630.html,HOLD catalog lead only
+bench_rx10,U3,PCM5102APWR,PCM5102APWR,C107671,https://www.lcsc.com/product-detail/C107671.html,HOLD catalog lead only
+bench_rx10,C5,100n,CC0603KRX7R9BB104,C14663,https://www.lcsc.com/product-detail/C14663.html,HOLD catalog lead only
+bench_rx10,C6,2u2,CL10A225KO8NNNC,C23630,https://www.lcsc.com/product-detail/C23630.html,HOLD catalog lead only
+bench_rx10,C7,100n,CC0603KRX7R9BB104,C14663,https://www.lcsc.com/product-detail/C14663.html,HOLD catalog lead only
+bench_rx10,C8,100n,CC0603KRX7R9BB104,C14663,https://www.lcsc.com/product-detail/C14663.html,HOLD catalog lead only
+bench_rx10,C9,100n,CC0603KRX7R9BB104,C14663,https://www.lcsc.com/product-detail/C14663.html,HOLD catalog lead only
+bench_rx10,C10,10u,CL21A106KAYNNNE,C15850,https://www.lcsc.com/product-detail/C15850.html,HOLD catalog lead only
+bench_rx10,C27,10u,CL21A106KAYNNNE,C15850,https://www.lcsc.com/product-detail/C15850.html,HOLD catalog lead only
+bench_rx10,C28,10u,CL21A106KAYNNNE,C15850,https://www.lcsc.com/product-detail/C15850.html,HOLD catalog lead only
+bench_rx10,C29,10u,CL21A106KAYNNNE,C15850,https://www.lcsc.com/product-detail/C15850.html,HOLD catalog lead only
+bench_rx10,C11,2u2,CL10A225KO8NNNC,C23630,https://www.lcsc.com/product-detail/C23630.html,HOLD catalog lead only
+bench_rx10,R4,10k,RT0603BRD0710KL,C95204,https://www.lcsc.com/product-detail/C95204.html,HOLD catalog lead only
+bench_rx10,U4,OPA1622IDRCR,OPA1622IDRCR,C2876559,https://www.lcsc.com/product-detail/C2876559.html,HOLD catalog lead only
+bench_rx10,R5,10k,RT0603BRD0710KL,C95204,https://www.lcsc.com/product-detail/C95204.html,HOLD catalog lead only
+bench_rx10,R6,470,RT0603BRD07470RL,C705779,https://www.lcsc.com/product-detail/C705779.html,HOLD catalog lead only
+bench_rx10,C12,2n2,TCC0603COG222J500CT,C380311,https://www.lcsc.com/product-detail/C380311.html,HOLD catalog lead only
+bench_rx10,R8,10k0,TNPW060310K0BXEN,C2076264,https://www.lcsc.com/product-detail/C2076264.html,HOLD catalog lead only
+bench_rx10,R10,330,RT0603BRB07330RL,C860333,https://www.lcsc.com/product-detail/C860333.html,HOLD catalog lead only
+bench_rx10,R12,0R10,RL0603FR-070R1L,C326946,https://www.lcsc.com/product-detail/C326946.html,HOLD catalog lead only
+bench_rx10,R7,470,RT0603BRD07470RL,C705779,https://www.lcsc.com/product-detail/C705779.html,HOLD catalog lead only
+bench_rx10,C13,2n2,TCC0603COG222J500CT,C380311,https://www.lcsc.com/product-detail/C380311.html,HOLD catalog lead only
+bench_rx10,R9,10k0,TNPW060310K0BXEN,C2076264,https://www.lcsc.com/product-detail/C2076264.html,HOLD catalog lead only
+bench_rx10,R11,330,RT0603BRB07330RL,C860333,https://www.lcsc.com/product-detail/C860333.html,HOLD catalog lead only
+bench_rx10,R13,0R10,RL0603FR-070R1L,C326946,https://www.lcsc.com/product-detail/C326946.html,HOLD catalog lead only
+bench_rx10,R20,10R,RT0603BRD0710RL,C861082,https://www.lcsc.com/product-detail/C861082.html,HOLD catalog lead only
+bench_rx10,C25,100n,CC0603KRX7R9BB104,C14663,https://www.lcsc.com/product-detail/C14663.html,HOLD catalog lead only
+bench_rx10,R21,10R,RT0603BRD0710RL,C861082,https://www.lcsc.com/product-detail/C861082.html,HOLD catalog lead only
+bench_rx10,C26,100n,CC0603KRX7R9BB104,C14663,https://www.lcsc.com/product-detail/C14663.html,HOLD catalog lead only
+bench_rx10,C14,100n,CC0603KRX7R9BB104,C14663,https://www.lcsc.com/product-detail/C14663.html,HOLD catalog lead only
+bench_rx10,C15,100n,CC0603KRX7R9BB104,C14663,https://www.lcsc.com/product-detail/C14663.html,HOLD catalog lead only
+bench_rx10,U5,LM2776DBVR,LM2776DBVR,C69527,https://www.lcsc.com/product-detail/C69527.html,HOLD catalog lead only
+bench_rx10,C16,1u,CL10A105KB8NNNC,C15849,https://www.lcsc.com/product-detail/C15849.html,HOLD catalog lead only
+bench_rx10,C17,4u7,CL21A475KAQNNNE,C1779,https://www.lcsc.com/product-detail/C1779.html,HOLD catalog lead only
+bench_rx10,C18,2u2,CL10A225KO8NNNC,C23630,https://www.lcsc.com/product-detail/C23630.html,HOLD catalog lead only
+bench_rx10,U6,TPS7A2033PDBVR,TPS7A2033PDBVR,C2862740,https://www.lcsc.com/product-detail/C2862740.html,HOLD catalog lead only
+bench_rx10,C19,4u7,CL21A475KAQNNNE,C1779,https://www.lcsc.com/product-detail/C1779.html,HOLD catalog lead only
+bench_rx10,C20,4u7,CL21A475KAQNNNE,C1779,https://www.lcsc.com/product-detail/C1779.html,HOLD catalog lead only
+bench_rx10,R14,100k,RT0603BRD07100KL,C122538,https://www.lcsc.com/product-detail/C122538.html,HOLD catalog lead only
+bench_rx10,R18,158k,RT0402BRD07158KL,C5197509,https://www.lcsc.com/product-detail/C5197509.html,HOLD catalog lead only - installed tolerance screen
+bench_rx10,R19,10k,RT0603BRD0710KL,C95204,https://www.lcsc.com/product-detail/C95204.html,HOLD catalog lead only - installed tolerance screen
+bench_rx10,C24,10n,CL10B103KB8NNNC,C1589,https://www.lcsc.com/product-detail/C1589.html,HOLD catalog lead only
+bench_rx10,U8,TLV9024DYYR,TLV9024DYYR,C20345935,https://www.lcsc.com/product-detail/C20345935.html,HOLD catalog lead only
+bench_rx10,C30,100n,TCC0402X7R104K160ATM,C48543624,https://www.lcsc.com/product-detail/C48543624.html,HOLD catalog lead only
+bench_rx10,R22,12k1,ERA-2VPB1212X,C7273248,https://www.lcsc.com/product-detail/C7273248.html,HOLD catalog lead only
+bench_rx10,R23,10k,RT0402BRD0710KL,C190095,https://www.lcsc.com/product-detail/C190095.html,HOLD catalog lead only
+bench_rx10,R24,12k1,ERA-2VPB1212X,C7273248,https://www.lcsc.com/product-detail/C7273248.html,HOLD catalog lead only
+bench_rx10,R25,10k,RT0402BRD0710KL,C190095,https://www.lcsc.com/product-detail/C190095.html,HOLD catalog lead only
+bench_rx10,R26,10k,RT0402BRD0710KL,C190095,https://www.lcsc.com/product-detail/C190095.html,HOLD catalog lead only
+bench_rx10,R27,820,ERA2VEB8200X,C543673,https://www.lcsc.com/product-detail/C543673.html,HOLD catalog lead only
+bench_rx10,R28,12k1,ERA-2VPB1212X,C7273248,https://www.lcsc.com/product-detail/C7273248.html,HOLD catalog lead only
+bench_rx10,U10,TLV9024DYYR,TLV9024DYYR,C20345935,https://www.lcsc.com/product-detail/C20345935.html,HOLD catalog lead only
+bench_rx10,C31,100n,TCC0402X7R104K160ATM,C48543624,https://www.lcsc.com/product-detail/C48543624.html,HOLD catalog lead only
+bench_rx10,R29,100k,TNPW0402100KBETD,C2089944,https://www.lcsc.com/product-detail/C2089944.html,HOLD catalog lead only - incoming and in-circuit screens mandatory for A8
+bench_rx10,R30,100k,TNPW0402100KBETD,C2089944,https://www.lcsc.com/product-detail/C2089944.html,HOLD catalog lead only - incoming and in-circuit screens mandatory for A8
+bench_rx10,R31,100k,TNPW0402100KBETD,C2089944,https://www.lcsc.com/product-detail/C2089944.html,HOLD catalog lead only - incoming and in-circuit screens mandatory for A8
+bench_rx10,R32,100k,TNPW0402100KBETD,C2089944,https://www.lcsc.com/product-detail/C2089944.html,HOLD catalog lead only - incoming and in-circuit screens mandatory for A8
+bench_rx10,R33,10k,RNCF0402TKY10K0,C5863687,https://www.lcsc.com/product-detail/C5863687.html,HOLD catalog lead only - incoming and in-circuit screens mandatory for A8
+bench_rx10,R34,200,RT0402BRD07200RL,C852625,https://www.lcsc.com/product-detail/C852625.html,HOLD alternate only - separate approval and guard8 required - incoming and in-circuit screens mandatory for A8
+bench_rx10,R35,10k,RNCF0402TKY10K0,C5863687,https://www.lcsc.com/product-detail/C5863687.html,HOLD catalog lead only - incoming and in-circuit screens mandatory for A8
+bench_rx10,C32,2u2,CL10A225KO8NNNC,C23630,https://www.lcsc.com/product-detail/C23630.html,HOLD catalog lead only - incoming and in-circuit screens mandatory for A8
+bench_rx10,C33,2u2,CL10A225KO8NNNC,C23630,https://www.lcsc.com/product-detail/C23630.html,HOLD catalog lead only - incoming and in-circuit screens mandatory for A8
+bench_rx10,U9,SN74LVC1G74DCUR,SN74LVC1G74DCUR,C70285,https://www.lcsc.com/product-detail/C70285.html,HOLD catalog lead only
+bench_rx10,C34,100n,TCC0402X7R104K160ATM,C48543624,https://www.lcsc.com/product-detail/C48543624.html,HOLD catalog lead only
+bench_rx10,R36,4k7,RT0402BRD074K7L,C281778,https://www.lcsc.com/product-detail/C281778.html,HOLD catalog lead only
+bench_rx10,R37,47k,RT0402BRD0747KL,C728561,https://www.lcsc.com/product-detail/C728561.html,HOLD catalog lead only
+bench_rx10,R38,47k,RT0402BRD0747KL,C728561,https://www.lcsc.com/product-detail/C728561.html,HOLD catalog lead only
+bench_rx10,U11,TLV9022DGKR,TLV9022DGKR,C3658866,https://www.lcsc.com/product-detail/C3658866.html,HOLD catalog lead only
+bench_rx10,C35,100n,TCC0402X7R104K160ATM,C48543624,https://www.lcsc.com/product-detail/C48543624.html,HOLD catalog lead only
+bench_rx10,R39,10k,RT0402BRD0710KL,C190095,https://www.lcsc.com/product-detail/C190095.html,HOLD catalog lead only
+bench_rx10,R40,15k8,RT0402BRD0715K8L,C852544,https://www.lcsc.com/product-detail/C852544.html,HOLD catalog lead only
+bench_rx10,R41,10k,RT0402BRD0710KL,C190095,https://www.lcsc.com/product-detail/C190095.html,HOLD catalog lead only - installed tolerance screen
+bench_rx10,R42,158k,RT0402BRD07158KL,C5197509,https://www.lcsc.com/product-detail/C5197509.html,HOLD catalog lead only - installed tolerance screen
+bench_rx10,K1,AQY2C1R6PX,AQY2C1R6PX,,https://www.digikey.ca/en/products/detail/panasonic-electric-works/AQY2C1R6PX/5284328,HOLD authorized distributor only - omit both for initial rail checks
+bench_rx10,K2,AQY2C1R6PX,AQY2C1R6PX,,https://www.digikey.ca/en/products/detail/panasonic-electric-works/AQY2C1R6PX/5284328,HOLD authorized distributor only - omit both for initial rail checks
+bench_rx10,R46,330,RT0603BRB07330RL,C860333,https://www.lcsc.com/product-detail/C860333.html,HOLD catalog lead only
+bench_rx10,R47,330,RT0603BRB07330RL,C860333,https://www.lcsc.com/product-detail/C860333.html,HOLD catalog lead only
+bench_rx10,R48,1k20,RT0603BRB071K2L,C860190,https://www.lcsc.com/product-detail/C860190.html,HOLD catalog lead only
+bench_rx10,U12,SN74LVC1G97DBVR,SN74LVC1G97DBVR,C128411,https://www.lcsc.com/product-detail/C128411.html,HOLD catalog lead only
+bench_rx10,C36,100n,CC0603KRX7R9BB104,C14663,https://www.lcsc.com/product-detail/C14663.html,HOLD catalog lead only
+bench_rx10,U13,SN74LVC1G17DBVR,SN74LVC1G17DBVR,C7836,https://www.lcsc.com/product-detail/C7836.html,HOLD catalog lead only
+bench_rx10,C37,100n,CC0603KRX7R9BB104,C14663,https://www.lcsc.com/product-detail/C14663.html,HOLD catalog lead only
+bench_rx10,R49,10k,RT0603BRD0710KL,C95204,https://www.lcsc.com/product-detail/C95204.html,HOLD catalog lead only
+bench_rx10,U14,LM66100DCKR,LM66100DCKR,C2869734,https://www.lcsc.com/product-detail/C2869734.html,HOLD catalog lead only
+bench_rx10,R50,10k,RT0603BRD0710KL,C95204,https://www.lcsc.com/product-detail/C95204.html,HOLD catalog lead only
+bench_rx10,C38,1u,CL10A105KB8NNNC,C15849,https://www.lcsc.com/product-detail/C15849.html,HOLD catalog lead only
+bench_rx10,C39,10u,CL21A106KAYNNNE,C15850,https://www.lcsc.com/product-detail/C15850.html,HOLD catalog lead only
+bench_rx10,C40,10u,CL21A106KAYNNNE,C15850,https://www.lcsc.com/product-detail/C15850.html,HOLD catalog lead only
+bench_rx10,C41,10u,CL21A106KAYNNNE,C15850,https://www.lcsc.com/product-detail/C15850.html,HOLD catalog lead only
+bench_rx10,R51,12k1,ERA-2VPB1212X,C7273248,https://www.lcsc.com/product-detail/C7273248.html,HOLD catalog lead only - installed tolerance screen
+bench_rx10,R52,100k,TNPW0402100KBETD,C2089944,https://www.lcsc.com/product-detail/C2089944.html,HOLD catalog lead only - installed tolerance screen

@@ -48,9 +48,10 @@ for card in ['receiver','transmitter']:
             images.append([path.as_posix(),sha256(raw).hexdigest(),identity,frames,'XIAO' if xiao else 'A5','probe' if probe else 'local' if local else 'RF',trace,hex(addr),count,sym])
 with open(root/'images.csv','w',newline='') as f:csv.writer(f).writerows(images)
 print('22 ARM images, reset and personality, matched pair, capture symbols, RF functions absent from local pair')
-for board in ['bench_rx','bench_tx']:
-    fab=Path('manufacturing/A6-HOLD',board,'fab')
-    rx=board=='bench_rx'
+for board in ['bench_rx','bench_tx','bench_rx10']:
+    a10=board=='bench_rx10'
+    fab=Path('manufacturing/A10-HOLD' if a10 else 'manufacturing/A6-HOLD',board,'fab')
+    rx=board!='bench_tx'
     drl=(fab/(board+'-PTH.drl')).read_text()
     assert 'T2C1.000' in drl
     holes=[(round(float(x)-80,2),round(-float(y)-50,2)) for x,y in re.findall(r'X([.0-9]+)Y(-[.0-9]+)',drl.split('\nT2\n')[1])]
@@ -66,6 +67,11 @@ for board in ['bench_rx','bench_tx']:
             for sign in (-1,1):
                 lands.extend([(25,yc+sign*.75,.6,.4),(26.325,yc+sign*.5125,.95,.6)])
         lands.extend([(x,y,.6,.24) for x in (30.6,33.4) for y in (31,31.5,32,32.5,33)])
+    if a10:
+        lands.append((15.3,45,1.1,.6))
+        for x,y,s in ((14,45,1),(23.1,15.75,-1)):
+            lands.extend([(x+s*i*1.3,y+s*j*.95,1.1,.6) for i,j in ((-1,-1),(-1,0),(-1,1),(1,1),(1,-1))])
+        lands.extend([(x,y,.9,.4) for x in (3.4,5.6) for y in (15.15,15.8,16.45)])
     for ext in ('gtl','gtp','gts'):
         layer=next(fab.glob('*.'+ext)).read_text()
         assert '%FSLAX46Y46*%' in layer and '%LPC*%' not in layer
@@ -80,9 +86,10 @@ for board in ['bench_rx','bench_tx']:
         for x,y,w,h in lands+add:
             assert (round((x+80)*1e6),-round((y+50)*1e6),w,h) in rects,(board,ext,x,y,w,h)
     print(board,'18 plated holes and',len(lands),'peripheral lands in copper, paste and mask checked')
-    fit=json.loads(Path('mechanical/bench/fit.json').read_text())
+    fit=json.loads(Path('mechanical/bench/fit10.json' if a10 else 'mechanical/bench/fit.json').read_text())
     assert fit[board]['overlap_mm3']==0 and fit[board]['underside_leads_modeled']==18
     assert fit['centered_min_side_clearance_mm']>0 and fit['J3_min_rail_clearance_mm']>0
+    if a10:continue
     groups=list(csv.DictReader((fab.parent/'grouped-review.csv').open()))
     assert all(r['A6 candidate MPN'] for r in groups)
 # Worst-case screening bounds while V33 is on and all other IC pins are modeled open.

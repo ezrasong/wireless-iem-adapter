@@ -2,8 +2,10 @@
 import pcbnew as k,os,sys,math,subprocess
 from design import *
 lib=Path(os.environ.get('KICAD10_FOOTPRINT_DIR',Path(sys.executable).parents[1]/'share/kicad/footprints'))
-bench='bench' in sys.argv
-rev='A6' if bench else 'A5'
+a10='a10' in sys.argv
+bench=a10 or 'bench' in sys.argv
+rev='A10' if a10 else 'A6' if bench else 'A5'
+if a10:from rev10 import protected_rx
 local=Path('hardware/libraries',rev+'.pretty');local.mkdir(exist_ok=True)
 # KiCad library jack extends past the edge. Keep the body silk on-board.
 import re
@@ -35,6 +37,9 @@ def custom(v,pads,w,h):
     else:
         body+=f'(fp_circle(center {x*.47} {y*.8})(end {x*.47+.12} {y*.8})(stroke(width .12)(type default))(fill solid)(layer "F.Fab"))'
     body+=f'(model "${{KIPRJMOD}}/../libraries/{v}.step"(offset(xyz 0 0 0))(scale(xyz 1 1 1))(rotate(xyz 0 0 0)))'
+    if v in ('DBV0005A','DBV0006A','DCK0006A'):
+        step='SOT-23-5' if v=='DBV0005A' else 'SOT-23-6' if v=='DBV0006A' else 'SOT-363_SC-70-6'
+        body=body.replace('${KIPRJMOD}/../libraries/'+v+'.step','${KICAD10_3DMODEL_DIR}/Package_TO_SOT_SMD.3dshapes/'+step+'.step')
     (local/(v+'.kicad_mod')).write_text(body+')')
 # Host board coordinates rotated anticlockwise from vendor top view.
 pads=[(4.497,7-(11.8-.75*j),.60,.45) for j in range(16)]
@@ -50,6 +55,10 @@ custom('DCU0008A',[(x*1.55,j*.5,.85,.30) for x in [-1,1] for j in ([-1.5,-.5,.5,
 custom('TSON4',[(-.75,.75,.4,.6),(.75,.75,.4,.6),(.5125,-.575,.6,.95),(-.5125,-.575,.6,.95)],1.95,1.8)
 custom('DRC0010J',[(s*1.4,j*.5,.6,.24) for s in [-1,1] for j in (range(-2,3) if s<0 else range(2,-3,-1))]+[(0,0,1.65,2.4)],3,3)
 if bench:custom('ECS3225',[(x*1.365,y*.895,.85,1.09) for x,y in [(-1,1),(1,1),(1,-1),(-1,-1)]],3.2,2.5)
+if a10:
+    custom('DBV0006A',[(x*1.3,y*.95,1.1,.6) for x,y in [(-1,-1),(-1,0),(-1,1),(1,1),(1,0),(1,-1)]],1.75,3.05)
+    custom('DBV0005A',[(x*1.3,y*.95,1.1,.6) for x,y in [(-1,-1),(-1,0),(-1,1),(1,1),(1,-1)]],1.75,3.05)
+    custom('DCK0006A',[(x*1.1,y*.65,.9,.4) for x,y in [(-1,-1),(-1,0),(-1,1),(1,1),(1,0),(1,-1)]],1.4,2.2)
 def symbol(p):
     ref=p['ref']; pins=list(p['nets']); n=len(pins); simple=ref[0] in 'RC'
     name='A5:'+ref
@@ -78,6 +87,9 @@ def symbol(p):
             if label in 'IN+X IN+A IN+B IN-A IN-B EN nCE EN1 EN2 SCKI FMT MD0 MD1 VINL VINR DIN SCK XSMT DEMP FLT OE'.split():kind='input'
             if label in 'OUTA OUTB OUTL OUTR DOUT'.split():kind='output'
             if label in 'IN V+ V- VSS AGND DGND AVDD VCC VDD CPVDD CPGND DVDD'.split():kind='power_in'
+            # TI LM66100 pin table explicitly straps unused open drain ST to GND.
+            if a10 and ref in ('U12','U13','U14') and label in ('A','Y','VIN','ST'):kind={'A':'input','Y':'output','VIN':'power_in','ST':'passive'}[label]
+            if a10 and ref=='U12' and label in ('B','C'):kind='input'
             if label=='OUT':kind='power_out' if ref not in ['Y1','U7'] else 'passive'
         body+=f'(pin {kind} line(at {x} {y} {0 if s<0 else 180})(length 2.54)(name "{label}"(effects(font(size 1 1))))(number "{pin}"(effects(font(size .9 .9)))))'
         ends.append((x,-y,s,p['nets'][pin]))
@@ -86,7 +98,7 @@ def schematic(board,items,path):
     root=uid(board); syms=''; content=''; y=25.4;x=38.1
     def note(x,y,s,size=1.6):
         return f'(text "{s}" (exclude_from_sim no)(at {x} {y} 0)(effects(font(size {size} {size}))(justify left bottom)))'
-    rx=board in ('receiver','bench_rx')
+    rx=a10 or board in ('receiver','bench_rx')
     groups=[
         ('01   RADIO + CONTROL','U1 C1 C2 SW1 D6 R3'),
         ('02   TYPE C + ESD','J1 R1 R2 D1 D2 D3 U2 C3 C4'),
@@ -104,6 +116,10 @@ def schematic(board,items,path):
         if rx:
             groups[2]=('03   SIMULATOR','J3 R18 R19 C24')
             groups[1]=('02   CAPS + BLEEDS','C3 C4 R46 R47 R48')
+    if a10:
+        groups[8]=(groups[8][0],groups[8][1]+' R51 R52')
+        groups[0]=('01   XIAO + CONTROL','J4 U12 C36 U13 C37 R49')
+        groups[2]=('03   SIMULATOR','J3 U14 R50 C38 C39 C40 C41 R18 R19 C24')
     order=[]
     for i,(title,refs) in enumerate(groups):
         content+=note(17+i*62.23,29,title,2.2)
@@ -133,7 +149,7 @@ def schematic(board,items,path):
         y+=h+(6.35 if col==7 else 8.89)
     # Physical supply sources at connectors and U7. Mark net drivers explicitly.
     power=['GND','VBUS']+(['SYS','BAT'] if board=='receiver' else [])
-    if bench:power=['GND','V33','BAT' if rx else 'VBUS']
+    if bench:power=['GND','V33','SIM' if a10 else 'BAT' if rx else 'VBUS']
     syms+='(symbol "A5:FEED"(pin_numbers hide)(pin_names hide)(in_bom no)(on_board no)(property "Reference" "#FLG"(at 0 0 0)(effects(font(size 1 1)) hide))(property "Value" "FEED"(at 0 2.54 0)(effects(font(size 1 1))))(symbol "FEED_1_1"(pin power_out line(at 0 0 0)(length 2.54)(name "feed"(effects(font(size 1 1))))(number "1"(effects(font(size 1 1)))))))'
     for i,n in enumerate(power):
         fx=304.8+i*38.1
@@ -149,11 +165,11 @@ def schematic(board,items,path):
     if bench:
         for file in ['A5.kicad_sym','sym-lib-table',board+'.kicad_sch']:
             q=path/file
-            s=q.read_text(encoding='utf8').replace('A5','A6').replace('U1 Ezurio host land geometry. Verify module, mating TRS contacts, clocking and RF approval before use.', 'External XIAO V1.2 via J4. Lab supplies only. No cell or earphones. See A6 wiring.')
-            (path/file.replace('A5','A6')).write_text(s,encoding='utf8')
+            s=q.read_text(encoding='utf8').replace('A5',rev).replace('U1 Ezurio host land geometry. Verify module, mating TRS contacts, clocking and RF approval before use.', 'External XIAO V1.2 via J4. Lab supplies only. No cell or earphones. See A6 wiring.')
+            (path/file.replace('A5',rev)).write_text(s,encoding='utf8')
             if file=='A5.kicad_sym':q.unlink()
 def build(board):
-    path=Path('hardware')/board; items=bench_parts(board=='bench_rx') if bench else parts(board=='receiver')
+    path=Path('hardware')/board; items=protected_rx() if a10 else bench_parts(board=='bench_rx') if bench else parts(board=='receiver')
     schematic(board,items,path)
     rules=dict(min_clearance=.13,min_track_width=.13,min_via_diameter=.45,min_through_hole_diameter=.2,min_hole_clearance=.2,min_copper_edge_clearance=.3)
     (path/(board+'.kicad_pro')).write_text(json.dumps(dict(board=dict(design_settings=dict(rules=rules)),net_settings=dict(classes=[dict(name='Default',clearance=.13,track_width=.2,via_diameter=.45,via_drill=.2)])),indent=2))
@@ -161,7 +177,7 @@ def build(board):
     tbl=path/'fp-lib-table'
     entries=''.join('(lib (name "'+l+'") (type "KiCad") (uri "${KICAD10_FOOTPRINT_DIR}/'+l+'.pretty") (options "") (descr ""))\n' for l in sorted({p['fp'].split(':')[0] for p in items}-{rev}))
     tbl.write_text(tbl.read_text().rstrip()[:-1]+'\n'+entries+')\n')
-    if bench:tbl.write_text(tbl.read_text().replace('A5','A6'))
+    if bench:tbl.write_text(tbl.read_text().replace('A5',rev))
     b=k.BOARD();b.SetCopperLayerCount(4)
     mm=k.FromMM
     def v(x,y):return k.VECTOR2I(mm(x+80),mm(y+50))
@@ -204,7 +220,7 @@ def build(board):
         b.Add(z)
     t=k.PCB_TEXT(b);t.SetText(rev+'  /  '+board.upper()+'     LAB ONLY');t.SetTextSize(k.VECTOR2I(mm(.85),mm(.85)));t.SetTextThickness(mm(.13));t.SetMirrored(True);t.SetLayer(k.B_SilkS);t.SetPosition(v(21,15 if bench else 20));b.Add(t)
     if bench:
-        for x,y,label in [(7.6,4.95,'1'),(7.6,2.41,'2'),(30.9,4.95,'15'),(30.9,2.41,'16'),(4.8,6.3,'J4'),(21,10,'DUMMY LOAD ONLY')]+([(5.5,24,'SIM+'),(5.5,28,'GND')] if board=='bench_rx' else [(3.5,12.5,'+5V'),(6.04,17.6,'GND')]):
+        for x,y,label in [(7.6,4.95,'1'),(7.6,2.41,'2'),(30.9,4.95,'15'),(30.9,2.41,'16'),(4.8,6.3,'J4'),(21,10,'DUMMY LOAD ONLY')]+([(5.5,24,'SIM+'),(5.5,28,'GND')] if a10 or board=='bench_rx' else [(3.5,12.5,'+5V'),(6.04,17.6,'GND')]):
             m=k.PCB_TEXT(b);m.SetText(label);m.SetLayer(k.F_SilkS);m.SetTextSize(k.VECTOR2I(mm(.82),mm(.82)));m.SetTextThickness(mm(.12));m.SetPosition(v(x,y));b.Add(m)
     if 'route' in sys.argv:
         subprocess.run([str(Path('.tools/router.exe').resolve()),str(path)],check=True)
@@ -216,4 +232,4 @@ def build(board):
                 o=k.PCB_TRACK(b);o.SetStart(v(x,y));o.SetEnd(v(X,Y));o.SetLayer(k.F_Cu if layer=='0' else k.In2_Cu if layer=='3' else k.B_Cu);o.SetWidth(mm(width))
             o.SetNet(nets[name]);b.Add(o)
     k.ZONE_FILLER(b).Fill(b.Zones());k.SaveBoard(str(path/(board+'.kicad_pcb')),b)
-for name in (['bench_rx','bench_tx'] if bench else ['receiver','transmitter']):build(name)
+for name in (['bench_rx10'] if a10 else ['bench_rx','bench_tx'] if bench else ['receiver','transmitter']):build(name)
