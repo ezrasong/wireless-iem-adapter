@@ -1,2 +1,3 @@
-* -text
+# Keep archive bytes intact, including CRLF in the original files.
+* -text whitespace=cr-at-eol
 *.step binary

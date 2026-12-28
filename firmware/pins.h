@@ -25,13 +25,23 @@
 #define XSMT_PIN 45
 #define SENSE_PIN 46
 #endif
-#define PORT(pin) ((pin)<32?NRF_P0_S:((pin)<64?NRF_P1_S:NRF_P2_S))
-#define BIT(pin) (1u<<((pin)&31))
-static inline void drive(unsigned pin,bool high){
-    if(high)PORT(pin)->OUTSET=BIT(pin);else PORT(pin)->OUTCLR=BIT(pin);
-    PORT(pin)->DIRSET=BIT(pin);
+#define PORT(pin) ((pin) < 32 ? NRF_P0_S : ((pin) < 64 ? NRF_P1_S : NRF_P2_S))
+#define BIT(pin) (1u << ((pin) & 31))
+
+static inline void drive(unsigned pin, bool high) {
+    if (high)
+        PORT(pin)->OUTSET = BIT(pin);
+    else
+        PORT(pin)->OUTCLR = BIT(pin);
+    PORT(pin)->DIRSET = BIT(pin);
 }
-static inline bool read_pin(unsigned pin){return (PORT(pin)->IN&BIT(pin))!=0;}
-static inline void silence(void){
-    drive(ARM_PIN,false);drive(AMP_PIN,false);drive(XSMT_PIN,false);
+
+static inline bool read_pin(unsigned pin) {
+    return (PORT(pin)->IN & BIT(pin)) != 0;
+}
+
+static inline void silence(void) {
+    drive(ARM_PIN, false);
+    drive(AMP_PIN, false);
+    drive(XSMT_PIN, false);
 }

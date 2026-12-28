@@ -32,3 +32,5 @@ __pycache__/
 /testing/results.txt
 /renders/
 /deliverables/
+*.drc
+*.erc

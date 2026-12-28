@@ -1,9 +1,11 @@
 @echo off
 setlocal
+set PYTHONOPTIMIZE=
+set PYTHONIOENCODING=utf-8
 set OPENBLAS_NUM_THREADS=1
 set MKL_NUM_THREADS=1
 set "PATH=%PATH%;C:\Program Files (x86)\Microsoft Visual Studio\Installer"
-call "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat" >nul
+call "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat" >nul || exit /b 1
 if not exist .tools mkdir .tools
 python firmware\filter.py || exit /b 1
 for %%i in (test stream_test fidelity_test drift_test burst_test phase_test) do (
@@ -31,7 +33,7 @@ python simulation\output_path.py bench || exit /b 1
 python simulation\output_path.py a10 || exit /b 1
 python simulation\shutdown10.py || exit /b 1
 python testing\power10.py || exit /b 1
-python testing\a10.py || exit /b 1
+python testing\return_path.py || exit /b 1
 python simulation\guard.py || exit /b 1
 python simulation\guard8.py || exit /b 1
 python testing\dc8.py || exit /b 1
@@ -40,7 +42,7 @@ python testing\series8.py || exit /b 1
 python simulation\budget.py || exit /b 1
 python simulation\power_screen.py || exit /b 1
 python testing\dma_trace.py --self-test || exit /b 1
-python testing\arm_reset.py || exit /b 1
+python testing\local.py --self-test || exit /b 1
 python simulation\tail.py || exit /b 1
 python simulation\charger.py || exit /b 1
 cl /std:c11 /O2 /nologo /DMID_SLOT /DQUEUE_CONTROL firmware\phase_test.c firmware\audio.c /Fo.tools\ /Fe.tools\queue_control.exe || exit /b 1
